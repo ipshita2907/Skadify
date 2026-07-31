@@ -1,0 +1,1228 @@
+@import "tailwindcss";
+
+:root {
+  /* sky palette */
+  --ink: #38456b;          /* twilight ink — never pure black */
+  --muted: #7c86a8;
+  --line: #dbe5f7;         /* soft periwinkle hairline */
+  --card: #ffffff;         /* cloud white containers */
+  --card-2: #f5f9ff;
+  --bg: #eaf1fc;           /* soft light tint for insets/hovers */
+
+  --accent: #ff9e86;       /* peach fizz (coral) — primary CTA */
+  --accent-hover: #ff8a6e;
+  --accent-2: #6fc16a;     /* meadow green */
+  --accent-3: #c9b2f2;     /* lilac haze */
+  --mint: #93e7cb;         /* mint cloud */
+
+  /* accessible strokes for controls (≥3:1 on light glass) */
+  --stroke: rgba(56, 69, 107, 0.32);
+  --stroke-strong: rgba(56, 69, 107, 0.5);
+  --focus: #2f6fd6;        /* keyboard focus ring */
+
+  /* soft, floating (bluish) shadows — never sharp/dark */
+  --shadow: 0 20px 44px -20px rgba(85, 115, 185, 0.55);
+  --shadow-sm: 0 10px 24px -12px rgba(85, 115, 185, 0.5);
+  --glow: 0 0 0 4px rgba(255, 255, 255, 0.55);
+
+  /* pegboard / sky-board defaults (overridden per mood) */
+  --board: #8fbef0;
+  --board-2: #c3d0f7;
+  --hole: rgba(90, 120, 180, 0.22);
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: linear-gradient(180deg, #e4eefc 0%, #dbe8fb 55%, #e9f1fd 100%);
+  color: var(--ink);
+  font-family: "Poppins", ui-rounded, "SF Pro Rounded", system-ui, -apple-system, sans-serif;
+  font-weight: 500;
+  overflow: hidden;
+}
+
+@layer components {
+  .font-display {
+    font-family: "Poppins", ui-rounded, system-ui, sans-serif;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  /* --- Plain pegboard (color/image fill + peg holes; no scenery) --- */
+  .pegboard {
+    background-color: var(--board);
+    box-shadow:
+      inset 0 2px 0 rgba(255, 255, 255, 0.45),
+      inset 0 -30px 60px -30px rgba(70, 110, 175, 0.22),
+      var(--shadow);
+  }
+  .board-fill {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background-position: center;
+    background-size: cover;
+  }
+  .board-fill-gradient {
+    background: linear-gradient(180deg, var(--board-2) 0%, var(--board) 82%);
+  }
+  .peg-holes {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background-image: radial-gradient(circle at center, var(--hole) 0 2.1px, transparent 2.6px);
+    background-size: 34px 34px;
+    background-position: 8px 8px;
+  }
+
+  .board-frame {
+    box-shadow:
+      inset 0 0 0 5px rgba(255, 255, 255, 0.55),
+      0 40px 80px -34px rgba(70, 105, 175, 0.65);
+  }
+
+  /* --- draggable items float softly --- */
+  .item {
+    position: absolute;
+    touch-action: none;
+    user-select: none;
+    cursor: grab;
+    transition: filter 0.2s ease, transform 0.06s ease;
+    filter: drop-shadow(0 12px 11px rgba(70, 105, 170, 0.24));
+  }
+  .item:active {
+    cursor: grabbing;
+  }
+  .item.selected {
+    outline: 2px dashed var(--accent);
+    outline-offset: 8px;
+    border-radius: 18px;
+  }
+  /* on-canvas transform grips (counter-scaled inline to stay constant size) */
+  .sel-handle,
+  .sel-rotate {
+    position: absolute;
+    background: #fff;
+    border: 2px solid var(--accent);
+    box-shadow: 0 1px 4px rgba(40, 40, 60, 0.28);
+    z-index: 20;
+    touch-action: none;
+  }
+  .sel-handle {
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+  }
+  .sel-rotate {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    cursor: grab;
+  }
+  .sel-rotate:active {
+    cursor: grabbing;
+  }
+  .item .emoji {
+    line-height: 1;
+    display: block;
+  }
+  /* letter/number trinkets — plain characters in a clean, rounded bold font */
+  .alnum-glyph {
+    display: block;
+    line-height: 1;
+    font-family: "Fredoka", "Poppins", sans-serif;
+    font-weight: 600;
+    color: var(--ink);
+    padding: 0 0.06em;
+  }
+
+  /* decorative washi tape — translucent strip with feathered "taped" ends */
+  .washi {
+    display: block;
+    height: 26px;
+    border-radius: 1px;
+    opacity: 0.92;
+    -webkit-mask: linear-gradient(90deg, transparent, #000 6px, #000 calc(100% - 6px), transparent);
+    mask: linear-gradient(90deg, transparent, #000 6px, #000 calc(100% - 6px), transparent);
+  }
+
+  /* trinket plush glow (glow-only texture, no idle motion) */
+  .trinket-plush {
+    display: block;
+    filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.85))
+      drop-shadow(0 0 14px rgba(190, 215, 255, 0.5));
+  }
+  /* "drop & settle" bounce played when a trinket snaps onto a shelf */
+  .land-bounce {
+    animation: land-settle 0.5s cubic-bezier(0.3, 1.5, 0.5, 1);
+    transform-origin: center bottom;
+  }
+  @keyframes land-settle {
+    0% { transform: translateY(-16px) scale(1.06); }
+    45% { transform: translateY(0) scale(1.18, 0.82); }
+    68% { transform: translateY(0) scale(0.94, 1.08); }
+    85% { transform: translateY(0) scale(1.03, 0.98); }
+    100% { transform: translateY(0) scale(1, 1); }
+  }
+
+  /* --- wooden shelf (softened) --- */
+  .shelf-top {
+    background: linear-gradient(180deg, #d69a63, #b57a44);
+    border-radius: 6px 6px 4px 4px;
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35),
+      inset 0 -3px 6px rgba(80, 45, 15, 0.3);
+  }
+  .shelf-bracket {
+    background: linear-gradient(180deg, #9a6636, #7c4f26);
+  }
+
+  /* --- sticky notes --- */
+  .note {
+    position: relative;
+    padding: 14px 13px 16px;
+    border-radius: 10px;
+    min-height: 96px;
+    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.05);
+    font-family: "Poppins", ui-rounded, sans-serif;
+    font-weight: 500;
+  }
+  .note-lined {
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0 27px,
+      rgba(70, 90, 140, 0.2) 27px 28px
+    );
+    background-position: 0 12px;
+  }
+  .note-text {
+    font-size: 16px;
+    line-height: 28px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    min-height: 56px;
+    font-weight: 500;
+  }
+  .note-text:empty::before {
+    content: "Double-click to edit";
+    opacity: 0.5;
+  }
+  .note-edit {
+    display: block;
+    width: 100%;
+    border: none;
+    outline: none;
+    background: transparent;
+    resize: none;
+    padding: 0;
+    margin: 0;
+    font: inherit;
+    font-size: 16px;
+    line-height: 28px;
+    font-weight: 500;
+    overflow: hidden;
+    user-select: text;
+  }
+  .note-edit::placeholder {
+    opacity: 0.45;
+  }
+  .note-tape {
+    position: absolute;
+    top: -9px;
+    left: 50%;
+    transform: translateX(-50%) rotate(-2deg);
+    width: 54px;
+    height: 18px;
+    background: rgba(255, 255, 255, 0.55);
+    border-left: 1px dashed rgba(0, 0, 0, 0.08);
+    border-right: 1px dashed rgba(0, 0, 0, 0.08);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+
+  /* --- pillowy buttons --- */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 999px;
+    padding: 10px 18px;
+    font-family: "Poppins", sans-serif;
+    font-weight: 600;
+    font-size: 14px;
+    border: 1.5px solid var(--stroke);
+    cursor: pointer;
+    transition: transform 0.12s cubic-bezier(0.2, 0.9, 0.3, 1.3), box-shadow 0.18s ease,
+      background 0.15s;
+    min-height: 44px;
+    white-space: nowrap;
+  }
+  .btn:hover {
+    transform: translateY(-1.5px);
+  }
+  .btn:active {
+    transform: translateY(1px) scale(0.98);
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+    border-color: #e0704f;
+    box-shadow: 0 12px 22px -10px rgba(255, 130, 100, 0.9);
+  }
+  .btn-primary:hover {
+    background: var(--accent-hover);
+  }
+  .btn-ghost {
+    background: var(--card);
+    color: var(--ink);
+    border-color: var(--stroke);
+    box-shadow: var(--shadow-sm);
+  }
+  .btn-ghost:hover {
+    box-shadow: var(--shadow);
+    border-color: var(--stroke-strong);
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    padding: 7px 13px;
+    font-size: 13px;
+    font-weight: 700;
+    border: 1.5px solid var(--stroke);
+    background: var(--card);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: transform 0.12s ease, box-shadow 0.15s ease, background 0.15s;
+  }
+  .chip:hover {
+    box-shadow: var(--shadow-sm);
+  }
+  .chip.active {
+    background: var(--ink);
+    color: #fff;
+    border-color: var(--ink);
+  }
+
+  /* cloud-like containers — no hard rectangles */
+  .card {
+    background: var(--card);
+    border: none;
+    border-radius: 24px;
+    box-shadow: var(--shadow), inset 0 1.5px 0 rgba(255, 255, 255, 0.8);
+  }
+
+  /* text inputs — clear boundary on glass */
+  .field {
+    border: 1.5px solid var(--stroke);
+    background: rgba(255, 255, 255, 0.92);
+    border-radius: 12px;
+    color: var(--ink);
+  }
+  .field::placeholder {
+    color: var(--muted);
+  }
+  .field:hover {
+    border-color: var(--stroke-strong);
+  }
+
+  /* plush tray tiles */
+  .sidebar-item {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    border-radius: 20px;
+    background: var(--card);
+    border: 1.5px solid var(--stroke);
+    cursor: grab;
+    box-shadow: var(--shadow-sm), inset 0 1.5px 0 rgba(255, 255, 255, 0.8);
+    transition: transform 0.14s ease, box-shadow 0.16s ease;
+    font-size: 30px;
+  }
+  .sidebar-item:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-sm), 0 0 0 2px rgba(255, 255, 255, 0.6);
+  }
+
+  .spinner {
+    width: 18px;
+    height: 18px;
+    border: 2.5px solid rgba(255, 255, 255, 0.4);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+}
+
+/* sidebar tab (class-driven so themes can restyle the active state) */
+.theme-tab {
+  background: transparent;
+  color: var(--ink);
+}
+.theme-tab.on {
+  background: var(--ink);
+  color: #fff;
+}
+
+/* ---------- Minimal: clean, near-white theme ---------- */
+[data-theme="minimal"] {
+  --ink: #3b352c;
+  --muted: #98918a;
+  --line: #ececec;
+  --card: #ffffff;
+  --bg: #f5f4f1;
+  --stroke: rgba(70, 62, 50, 0.2);
+  --stroke-strong: rgba(70, 62, 50, 0.4);
+  --shadow: 0 16px 34px -20px rgba(90, 80, 60, 0.28);
+  --shadow-sm: 0 6px 16px -10px rgba(90, 80, 60, 0.22);
+}
+[data-theme="minimal"] body {
+  background: var(--card);
+}
+/* flat, clean panels (no frosted glass) */
+[data-theme="minimal"] .glass {
+  background: rgba(255, 255, 255, 0.92);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: var(--line);
+}
+/* plain light board */
+[data-theme="minimal"] .pegboard {
+  background-color: var(--card);
+  border: 1.5px solid rgba(60, 62, 72, 0.18);
+  box-shadow: 0 20px 44px -28px rgba(70, 70, 85, 0.28);
+}
+[data-theme="minimal"] .board-frame {
+  box-shadow: 0 20px 44px -28px rgba(70, 70, 85, 0.28);
+}
+/* board fill honors the picked color (Paper preset = white) */
+[data-theme="minimal"] .peg-holes {
+  background-image: radial-gradient(circle at center, var(--hole) 0 2px, transparent 2.5px);
+}
+/* lifelike trinkets: layered contact + ambient + float shadows, scaled by the
+   per-item --sh multiplier (the Shadow slider), plus a touch of
+   saturation/contrast so the object reads dimensional (FigJam-sticker feel) */
+[data-theme="minimal"] .trinket-plush {
+  filter:
+    saturate(1.06) contrast(1.02)
+    drop-shadow(0 1px 1px rgba(40, 32, 26, calc(0.40 * var(--sh, 1))))
+    drop-shadow(0 3px 4px rgba(40, 32, 26, calc(0.26 * var(--sh, 1))))
+    drop-shadow(0 9px 12px rgba(40, 32, 26, calc(0.16 * var(--sh, 1))))
+    drop-shadow(0 20px 26px rgba(40, 32, 26, calc(0.09 * var(--sh, 1))));
+  transition: filter 0.16s ease;
+}
+/* picked up: the sticker lifts off the board while dragging */
+[data-theme="minimal"] .item:active .trinket-plush {
+  filter:
+    saturate(1.08) contrast(1.03)
+    drop-shadow(0 2px 2px rgba(40, 32, 26, calc(0.34 * var(--sh, 1))))
+    drop-shadow(0 9px 11px rgba(40, 32, 26, calc(0.30 * var(--sh, 1))))
+    drop-shadow(0 24px 30px rgba(40, 32, 26, calc(0.20 * var(--sh, 1))))
+    drop-shadow(0 42px 52px rgba(40, 32, 26, calc(0.12 * var(--sh, 1))));
+}
+[data-theme="minimal"] .item {
+  filter: drop-shadow(0 5px 6px rgba(90, 70, 45, calc(0.15 * var(--sh, 1))));
+}
+/* lighter chrome */
+[data-theme="minimal"] .sidebar-item {
+  box-shadow: none;
+}
+[data-theme="minimal"] .btn-ghost,
+[data-theme="minimal"] .chip {
+  box-shadow: none;
+}
+
+/* ===== unified minimal control system (one coherent language) ===== */
+
+/* one radius family */
+[data-theme="minimal"] .btn,
+[data-theme="minimal"] .chip,
+[data-theme="minimal"] .theme-tab,
+[data-theme="minimal"] .field {
+  border-radius: 10px;
+}
+[data-theme="minimal"] .sidebar-item {
+  border-radius: 12px;
+}
+[data-theme="minimal"] .card {
+  border-radius: 14px;
+}
+
+/* buttons: one slim size, hairline border on all */
+[data-theme="minimal"] .btn {
+  min-height: 34px;
+  padding: 6px 13px;
+  font-size: 13px;
+  font-weight: 500;
+  border-width: 1.5px;
+}
+/* neutral = white surface + hairline stroke */
+[data-theme="minimal"] .btn-ghost {
+  background: #fffdf9;
+  border-color: var(--stroke);
+  box-shadow: none;
+}
+/* primary = the single accent: light, ink-outlined (no dark block) */
+[data-theme="minimal"] .btn-primary {
+  background: #fffdf9;
+  color: var(--ink);
+  border-color: var(--ink);
+  box-shadow: none;
+  font-weight: 600;
+}
+[data-theme="minimal"] .btn-primary:hover {
+  background: rgba(67, 57, 44, 0.06);
+}
+
+/* chips + reserve tab border so the layout never shifts */
+[data-theme="minimal"] .chip {
+  padding: 5px 12px;
+  font-weight: 500;
+}
+[data-theme="minimal"] .theme-tab {
+  border: 1.5px solid transparent;
+}
+
+/* ONE selected/active language everywhere: soft ink tint + hairline */
+[data-theme="minimal"] .chip.active,
+[data-theme="minimal"] .theme-tab.on {
+  background: rgba(67, 57, 44, 0.09);
+  color: var(--ink);
+  border-color: var(--stroke);
+}
+
+/* minimal text — lighter weights, calmer */
+[data-theme="minimal"] body {
+  font-weight: 400;
+}
+[data-theme="minimal"] .font-display {
+  font-weight: 500;
+  letter-spacing: 0;
+}
+[data-theme="minimal"] .font-bold {
+  font-weight: 600;
+}
+[data-theme="minimal"] .chip {
+  font-weight: 500;
+}
+
+/* minimal sliders — thin neutral track + small ink thumb */
+[data-theme="minimal"] input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 14px;
+  background: transparent;
+  cursor: pointer;
+}
+[data-theme="minimal"] input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+}
+[data-theme="minimal"] input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  margin-top: -5px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 2px solid #fffdf9;
+  box-shadow: 0 1px 3px rgba(90, 70, 45, 0.35);
+}
+[data-theme="minimal"] input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+}
+[data-theme="minimal"] input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 2px solid #fffdf9;
+}
+
+/* visible keyboard focus ring on all interactive controls (a11y) */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2.5px solid var(--focus);
+  outline-offset: 2px;
+}
+.field:focus-visible {
+  border-color: var(--focus);
+}
+
+/* frosted glass panels (unlayered so it beats .card) */
+.glass {
+  background: rgba(255, 255, 255, 0.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+  border-color: rgba(255, 255, 255, 0.55);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  /* graceful fallback where backdrop-filter is unsupported */
+  .glass { background: rgba(255, 255, 255, 0.82); }
+}
+
+/* rubber-band marquee selection rectangle */
+.marquee {
+  position: absolute;
+  z-index: 8000;
+  border: 1.5px dashed var(--accent);
+  background: rgba(232, 114, 76, 0.1);
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+/* sparkle "poof" when a trinket lands */
+.poof {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 9000;
+}
+.poof-spark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 8px;
+  height: 8px;
+  margin: -4px;
+  border-radius: 999px;
+  background: var(--sp, #fff);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.9);
+  animation: poof-burst 0.62s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+
+/* --- clean loading screen --- */
+.loader {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: transparent;
+}
+/* the near-white backdrop sits on its own layer so the board can expand
+   over the real app while this fades away */
+.loader-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(180deg, #ffffff 0%, #f5f4f1 100%);
+  transition: opacity 0.55s ease;
+}
+/* --- seamless hand-off: the words clear, the trinkets lift away, and the
+   whole scene eases gently forward while softening + fading into the app.
+   Everything moves as one, uniformly — no stretching or distortion. --- */
+.loader-leaving {
+  pointer-events: none;
+}
+.loader-leaving .loader-bg {
+  opacity: 0;
+}
+.loader-leaving .loader-center {
+  animation: none;
+  transform: scale(1.14) translateY(-10px);
+  opacity: 0;
+  filter: blur(9px);
+}
+/* the words clear first */
+.loader-leaving .loader-title,
+.loader-leaving .loader-msg {
+  opacity: 0;
+  transition: opacity 0.26s ease;
+}
+.loader-leaving .loader-dots span {
+  animation: none;
+  opacity: 0;
+  transition: opacity 0.26s ease;
+}
+/* the placed trinkets lift off and shrink away (staggered via inline delay) */
+.loader-leaving .place-trinket {
+  animation: none;
+  opacity: 0;
+  transform: translate(-50%, calc(-50% - 40px)) scale(0.5);
+  transition: transform 0.52s cubic-bezier(0.3, 0.85, 0.35, 1), opacity 0.42s ease;
+}
+.loader-leaving .load-shelf {
+  animation: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.loader-leaving .load-board {
+  box-shadow: none;
+}
+
+/* --- "placing trinkets on the board" sequence --- */
+.load-board {
+  position: relative;
+  z-index: 2;
+  width: 288px;
+  height: 268px;
+  border-radius: 24px;
+  background-color: #ffffff;
+  background-image: radial-gradient(circle at center, rgba(70, 70, 85, 0.15) 0 2px, transparent 2.5px);
+  background-size: 26px 26px;
+  background-position: 9px 9px;
+  border: 1.5px solid rgba(60, 62, 72, 0.18);
+  box-shadow: 0 28px 56px -30px rgba(70, 70, 85, 0.35);
+  animation: board-in 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+  transition: box-shadow 0.3s ease;
+}
+@keyframes board-in {
+  0% { opacity: 0; transform: scale(0.9) translateY(12px); }
+  100% { opacity: 1; transform: none; }
+}
+
+/* a shelf snaps in */
+.load-shelf {
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  top: 57%;
+  height: 9px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #d69a63, #b57a44);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -2px 4px rgba(80, 45, 15, 0.3);
+  transform-origin: center;
+  animation: shelf-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+  animation-delay: 0.4s;
+}
+@keyframes shelf-in {
+  0% { opacity: 0; transform: scaleX(0.25); }
+  100% { opacity: 1; transform: none; }
+}
+
+/* trinkets drop from above and settle with a little bounce */
+.place-trinket {
+  position: absolute;
+  font-size: 34px;
+  line-height: 1;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 7px 6px rgba(90, 70, 45, 0.2));
+  animation: place-drop 0.62s cubic-bezier(0.2, 0.85, 0.3, 1.25) both;
+}
+/* letter trinkets on the loader (if any) — clean, rounded bold glyphs */
+.place-letter {
+  font-family: "Fredoka", "Poppins", sans-serif;
+  font-weight: 600;
+  font-size: 36px;
+  color: var(--ink, #3b352c);
+}
+@keyframes place-drop {
+  0% { opacity: 0; transform: translate(-50%, calc(-50% - 135px)) scale(0.4) rotate(-14deg); }
+  55% { opacity: 1; }
+  80% { transform: translate(-50%, calc(-50% + 7px)) scale(1.12) rotate(var(--rot, 0deg)); }
+  100% { transform: translate(-50%, -50%) scale(1) rotate(var(--rot, 0deg)); }
+}
+
+/* soft sparkle ring when each piece lands */
+.place-spark {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 50%;
+  border: 2px solid rgba(60, 62, 72, 0.35);
+  opacity: 0;
+  pointer-events: none;
+  animation: spark-ring 0.5s ease-out both;
+}
+@keyframes spark-ring {
+  0% { opacity: 0; transform: scale(0.2); }
+  35% { opacity: 0.9; }
+  100% { opacity: 0; transform: scale(1.5); }
+}
+
+.loader-center {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 0 24px;
+  animation: loader-fade 0.5s ease both;
+  /* the seamless push-forward dissolve at hand-off */
+  transition: transform 0.82s cubic-bezier(0.5, 0, 0.72, 0.34),
+    opacity 0.66s ease, filter 0.82s ease;
+  will-change: transform, opacity, filter;
+}
+@keyframes loader-fade {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+.loader-title {
+  font-size: 32px;
+  font-weight: 600;
+  color: #3b352c;
+  margin: 18px 0 2px;
+}
+.loader-msg {
+  font-size: 14px;
+  font-weight: 600;
+  color: #98918a;
+  /* breathing room between the board and the loading line */
+  margin: 34px 0 0;
+  min-height: 20px;
+  transition: opacity 0.3s ease;
+}
+.loader-dots {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+.loader-dots span {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #3b352c;
+  box-shadow: 0 3px 7px rgba(90, 70, 45, 0.3);
+  animation: dotbob 1s ease-in-out infinite;
+}
+.loader-dots span:nth-child(2) { animation-delay: 0.15s; }
+.loader-dots span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes dotbob {
+  0%, 100% { transform: translateY(0); opacity: 0.5; }
+  50% { transform: translateY(-6px); opacity: 1; }
+}
+
+/* ---------------- books ---------------- */
+.book {
+  position: relative;
+  font-family: "Fredoka", "Poppins", sans-serif;
+}
+.book-cover-title {
+  font-weight: 600;
+  color: #fff;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.18;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* front cover (hardbound) */
+.book-cover {
+  width: 92px;
+  height: 132px;
+  border-radius: 3px 6px 6px 3px;
+  background: var(--bc, #8a5a44);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 12px 20px -9px rgba(40, 30, 20, 0.55);
+}
+.book-cover-face {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  padding: 12px 12px 12px 16px;
+}
+.book-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.book-cover::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  border-radius: 3px 0 0 3px;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.34), rgba(0, 0, 0, 0.05) 55%, rgba(255, 255, 255, 0.14));
+  pointer-events: none;
+}
+.book-cover::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  top: 5px;
+  bottom: 5px;
+  width: 5px;
+  border-radius: 0 2px 2px 0;
+  background: repeating-linear-gradient(0deg, #f3ead6 0 1.6px, #d9ccae 1.6px 3.2px);
+  box-shadow: 1px 0 2px rgba(0, 0, 0, 0.18);
+}
+
+/* spine view */
+.book-spine {
+  width: 30px;
+  height: 132px;
+  border-radius: 3px;
+  background: var(--bc, #8a5a44);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 12px 18px -9px rgba(40, 30, 20, 0.55);
+}
+.book-spine::before,
+.book-spine::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 6px;
+}
+.book-spine::before {
+  top: 0;
+  background: rgba(255, 255, 255, 0.32);
+}
+.book-spine::after {
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.22);
+}
+.book-spine-title {
+  writing-mode: vertical-rl;
+  font-weight: 600;
+  color: #fff;
+  font-size: 12px;
+  white-space: nowrap;
+  max-height: 110px;
+  overflow: hidden;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+/* angled / propped (3D) */
+.book-angled {
+  width: 112px;
+  height: 132px;
+  perspective: 620px;
+  /* shadow lives here (NOT on the preserve-3d element, which a filter flattens) */
+  filter: drop-shadow(0 13px 15px rgba(40, 30, 20, 0.42));
+}
+.book-angled-inner {
+  position: relative;
+  width: 86px;
+  height: 132px;
+  margin-left: 24px;
+  transform-style: preserve-3d;
+  transform: rotateY(-32deg);
+}
+.book-angled-cover {
+  position: absolute;
+  inset: 0;
+  transform: translateZ(11px);
+  border-radius: 2px 5px 5px 2px;
+  background: var(--bc, #8a5a44);
+  display: grid;
+  place-items: center;
+  padding: 11px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.book-angled-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.book-angled-cover .book-cover-title {
+  font-size: 12px;
+  -webkit-line-clamp: 4;
+}
+.book-angled-cover::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  top: 4px;
+  bottom: 4px;
+  width: 5px;
+  border-radius: 0 2px 2px 0;
+  background: repeating-linear-gradient(0deg, #f3ead6 0 1.6px, #d9ccae 1.6px 3.2px);
+}
+.book-angled-spine {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 22px;
+  height: 100%;
+  transform-origin: left center;
+  transform: translateX(11px) rotateY(-90deg);
+  background: var(--bc, #8a5a44);
+  filter: brightness(0.7);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 3px 0 0 3px;
+}
+.book-angled-spine span {
+  writing-mode: vertical-rl;
+  font-weight: 600;
+  color: #fff;
+  font-size: 9px;
+  white-space: nowrap;
+  max-height: 108px;
+  overflow: hidden;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.4);
+}
+
+/* link badge on a book */
+.book-link-badge {
+  position: absolute;
+  bottom: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--card, #fff);
+  border: 1.5px solid var(--line, #e5e5e5);
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+}
+
+/* ---- vinyl record: album sleeve with the disc peeking out the right side ---- */
+.vinyl {
+  position: relative;
+  width: 126px;
+  height: 126px;
+}
+.vinyl-sleeve {
+  position: relative;
+  z-index: 2;
+  width: 126px;
+  height: 126px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--sc, #2f6d6a);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28), inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+/* a subtle spine shadow down the left edge, like a real sleeve opening */
+.vinyl-sleeve::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 8px;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.22), transparent);
+  pointer-events: none;
+}
+.vinyl-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.vinyl-title {
+  font-family: "Fredoka", var(--font-display, sans-serif);
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.15;
+  text-align: center;
+  color: #fff;
+  padding: 8px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+}
+.vinyl-disc {
+  position: absolute;
+  z-index: 1;
+  top: 5px;
+  right: -36px;
+  width: 116px;
+  height: 116px;
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.34) 0 1px, rgba(255, 255, 255, 0.04) 1px 3px),
+    radial-gradient(circle at 36% 32%, rgba(255, 255, 255, 0.3), transparent 46%),
+    var(--vc, #1a1a1a);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  transition: right 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.vinyl-label {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  /* label picks up the sleeve color so record + cover feel like a set,
+     with a small notch so the spin is visible */
+  background:
+    conic-gradient(from 0deg, rgba(0, 0, 0, 0.12) 0 12deg, transparent 12deg 360deg),
+    var(--sc, #f4ead2);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+.vinyl-hole {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #efeae0;
+  box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.35);
+}
+/* on hover the record slides further out and spins, like it's playing */
+.vinyl-item:hover .vinyl-disc,
+.vinyl:hover .vinyl-disc {
+  right: -50px;
+  animation: vinyl-spin 3.4s linear infinite;
+}
+@keyframes vinyl-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vinyl-item:hover .vinyl-disc,
+  .vinyl:hover .vinyl-disc { animation: none; }
+}
+.vinyl-play {
+  position: absolute;
+  z-index: 3;
+  left: 63px;
+  top: 63px;
+  transform: translate(-50%, -50%) scale(0.9);
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: rgba(20, 18, 16, 0.72);
+  color: #fff;
+  font-size: 12px;
+  display: grid;
+  place-items: center;
+  padding-left: 2px;
+  border: 1.5px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32);
+  opacity: 0;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  cursor: pointer;
+}
+.vinyl-item:hover .vinyl-play {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+.vinyl-play:hover {
+  background: rgba(20, 18, 16, 0.9);
+}
+
+/* scrollbars */
+.scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+
+/* panel scroll: a reserved, compact scrollbar lane that's invisible until the
+   panel is hovered (so the layout never shifts and it stays out of the way) */
+.panel-scroll {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 0.2s ease;
+}
+.panel-scroll:hover {
+  scrollbar-color: var(--line) transparent;
+}
+.panel-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.panel-scroll::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+  transition: background 0.2s ease;
+}
+.panel-scroll:hover::-webkit-scrollbar-thumb {
+  background: var(--line);
+}
+
+/* fully hidden scrollbar (still scrollable) — for the category trinket strips */
+.hide-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.hide-scrollbar::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+/* right-edge "more →" affordance: a soft, blurred white fade with a chevron */
+.hscroll-fade {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 48px;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 8px;
+  background: rgba(255, 255, 255, 0.55);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 72%);
+  mask-image: linear-gradient(to right, transparent, #000 72%);
+}
+
+@keyframes pop {
+  0% { transform: scale(0.97); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.pop { animation: pop 0.15s ease; }
+
+@keyframes trinket-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+@keyframes floaty {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes poof-burst {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.4); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.35); }
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* respect reduced motion — freeze all ambient/idle/burst motion */
+@media (prefers-reduced-motion: reduce) {
+  .trinket-plush,
+  .poof-spark,
+  .pop,
+  .loader-dots span,
+  .loader-center,
+  .load-board,
+  .load-shelf,
+  .place-trinket,
+  .place-spark {
+    animation: none !important;
+  }
+  /* show the finished board statically, no drop/zoom */
+  .place-spark { display: none; }
+  .loader-leaving { transform: none !important; filter: none !important; }
+}
