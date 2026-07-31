@@ -101,14 +101,25 @@ app.delete("/api/boards/:id", async (req, res) => {
 });
 
 // Mounted as Vite dev middleware in development (single port, no collisions).
-// When run directly (`node server/index.js`) it listens standalone — e.g. in
-// production behind the built frontend.
+// When run directly (`node server/index.js`) it listens standalone AND serves
+// the built frontend from ../dist — this is the production/deploy entrypoint
+// (e.g. on Render). In dev, Vite serves the frontend, so this block is skipped.
 const isMain =
   process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (isMain) {
+  const DIST_DIR = join(__dirname, "..", "dist");
+  if (existsSync(DIST_DIR)) {
+    // serve hashed assets, then fall back to index.html for client-side routes
+    // (/, /gallery, /b/:id) — anything that isn't an /api call
+    app.use(express.static(DIST_DIR));
+    app.get("*", (req, res, next) => {
+      if (req.path.startsWith("/api/")) return next();
+      res.sendFile(join(DIST_DIR, "index.html"));
+    });
+  }
   const PORT = process.env.API_PORT || process.env.PORT || 3001;
   app.listen(PORT, () => {
-    console.log(`[skadis] api listening on http://localhost:${PORT}`);
+    console.log(`[skadis] server listening on http://localhost:${PORT}`);
   });
 }
 

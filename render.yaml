@@ -1,0 +1,13 @@
+# Render Blueprint — deploys Skadify as a single Node web service that runs the
+# Express API and serves the built frontend. See https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: skadify
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      # gates gallery board deletion — set your own secret in the Render dashboard
+      - key: ADMIN_KEY
+        sync: false
