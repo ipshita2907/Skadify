@@ -95,6 +95,7 @@ interface Store extends BoardState {
     sleeveColor: string;
     vinylColor: string;
   }) => void;
+  addPolaroid: (opts: { src: string; caption?: string; format: string }) => void;
   /** update note text without spamming undo history */
   setText: (id: string, text: string) => void;
   /** remove an item from the "Made by you" palette */
@@ -363,6 +364,29 @@ export const useBoard = create<Store>((set, get) => ({
         y: START.y + Math.random() * 30,
         scale: 1,
         rotation: (Math.random() - 0.5) * 6,
+        z: nextZ(),
+      };
+      return {
+        past: [...s.past, snapshot(s)],
+        future: [],
+        items: [...s.items, item],
+        selectedId: item.id,
+        selectedIds: [item.id],
+      };
+    }),
+
+  addPolaroid: ({ src, caption, format }) =>
+    set((s) => {
+      const item: BoardItem = {
+        id: nanoid(8),
+        type: "polaroid",
+        kind: format,
+        text: caption || undefined,
+        src,
+        x: START.x + Math.random() * 30,
+        y: START.y + Math.random() * 30,
+        scale: 1,
+        rotation: (Math.random() - 0.5) * 8,
         z: nextZ(),
       };
       return {

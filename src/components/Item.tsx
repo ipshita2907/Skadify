@@ -296,6 +296,26 @@ export function BookArt({
   );
 }
 
+/** Polaroid formats: photo-window size in px (frame adds a border + thick chin). */
+export const POLAROID_FORMATS: Record<string, { label: string; w: number; h: number }> = {
+  mini: { label: "Mini", w: 74, h: 98 },
+  square: { label: "Square", w: 120, h: 120 },
+  wide: { label: "Wide", w: 168, h: 126 },
+};
+
+/** A polaroid print: white frame, photo window, handwritten caption on the chin. */
+export function PolaroidArt({ src, caption, format }: { src?: string; caption?: string; format: string }) {
+  const f = POLAROID_FORMATS[format] ?? POLAROID_FORMATS.square;
+  return (
+    <div className="polaroid" style={{ ["--pw" as string]: `${f.w}px`, ["--ph" as string]: `${f.h}px` }}>
+      <div className="polaroid-photo">
+        {src && <img src={src} alt={caption || "Polaroid"} draggable={false} />}
+      </div>
+      <div className="polaroid-caption">{caption}</div>
+    </div>
+  );
+}
+
 /** A vinyl record: album sleeve with the disc peeking out of the right side. */
 export function VinylArt({
   title,
@@ -443,7 +463,7 @@ export function Item({
     const group = drag.current.group;
     drag.current.on = false;
     // group drags move freely; single drags snap to shelves/pegs
-    if (moved && !group && (item.type === "trinket" || item.type === "book" || item.type === "vinyl")) attemptSnap();
+    if (moved && !group && (item.type === "trinket" || item.type === "book" || item.type === "vinyl" || item.type === "polaroid")) attemptSnap();
     else if (moved && !group && item.type === "shelf") snapAttachmentToPeg();
     endDrag();
   };
@@ -592,6 +612,27 @@ export function Item({
             ▶
           </button>
         )}
+        {soleSelected && interactive && <TransformHandles item={item} elRef={elRef} />}
+      </div>
+    );
+  }
+
+  if (item.type === "polaroid") {
+    return (
+      <div
+        ref={elRef}
+        data-item={item.id}
+        data-z={item.z}
+        className={`item polaroid-item ${selected ? "selected" : ""}`}
+        style={commonStyle}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onContextMenu={onCtx}
+        onDoubleClick={() => interactive && openEditModal(item.id)}
+        title={`${item.text || "Polaroid"} — double-click to edit`}
+      >
+        <PolaroidArt src={item.src} caption={item.text} format={item.kind} />
         {soleSelected && interactive && <TransformHandles item={item} elRef={elRef} />}
       </div>
     );

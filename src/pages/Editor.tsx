@@ -8,6 +8,7 @@ import { Inspector } from "../components/Inspector";
 import { PhotoTrinketModal } from "../components/PhotoTrinketModal";
 import { BookModal } from "../components/BookModal";
 import { MusicModal } from "../components/MusicModal";
+import { PolaroidModal } from "../components/PolaroidModal";
 import { useBoard } from "../lib/store";
 import { decodeBoard } from "../lib/share";
 
@@ -17,10 +18,11 @@ export default function Editor() {
   const [photoOpen, setPhotoOpen] = useState(false);
   const [bookOpen, setBookOpen] = useState(false);
   const [musicOpen, setMusicOpen] = useState(false);
+  const [polaroidOpen, setPolaroidOpen] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const loadBoard = useBoard((s) => s.loadBoard);
   const itemCount = useBoard((s) => s.items.length);
-  // a book/vinyl opened for editing via double-click
+  // a book/vinyl/polaroid opened for editing via double-click
   const editItem = useBoard((s) => s.items.find((i) => i.id === s.editModalId) ?? null);
   const closeEditModal = useBoard((s) => s.closeEditModal);
 
@@ -84,6 +86,7 @@ export default function Editor() {
             onAddPhoto={() => setPhotoOpen(true)}
             onAddBook={() => setBookOpen(true)}
             onAddMusic={() => setMusicOpen(true)}
+            onAddPolaroid={() => setPolaroidOpen(true)}
           />
         </div>
 
@@ -136,6 +139,10 @@ export default function Editor() {
                   setDrawer(false);
                   setMusicOpen(true);
                 }}
+                onAddPolaroid={() => {
+                  setDrawer(false);
+                  setPolaroidOpen(true);
+                }}
               />
             </div>
           </div>
@@ -153,6 +160,7 @@ export default function Editor() {
       {photoOpen && <PhotoTrinketModal onClose={() => setPhotoOpen(false)} />}
       {bookOpen && <BookModal onClose={() => setBookOpen(false)} />}
       {musicOpen && <MusicModal onClose={() => setMusicOpen(false)} />}
+      {polaroidOpen && <PolaroidModal onClose={() => setPolaroidOpen(false)} />}
 
       {/* edit an existing book / vinyl (double-click on the board) */}
       {editItem?.type === "book" && (
@@ -160,6 +168,9 @@ export default function Editor() {
       )}
       {editItem?.type === "vinyl" && (
         <MusicModal key={editItem.id} item={editItem} onClose={closeEditModal} />
+      )}
+      {editItem?.type === "polaroid" && (
+        <PolaroidModal key={editItem.id} item={editItem} onClose={closeEditModal} />
       )}
     </div>
   );

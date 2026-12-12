@@ -21,9 +21,9 @@ internal identifiers still use the old names on purpose (see "Naming" below); do
   custom photo trinkets, and modal-edit state (`editModalId`). Most mutations push a history
   snapshot; `liveUpdate` mutates without history (for slider drags).
 - **Board items:** every object on the board is a `BoardItem` (`src/types.ts`) with an
-  `ItemType` of `trinket | shelf | note | book | vinyl`. Fields are shared/overloaded across
+  `ItemType` of `trinket | shelf | note | book | vinyl | polaroid`. Fields are shared/overloaded across
   types — e.g. `text` is the note text / book title / vinyl title; `src` is a photo-trinket or
-  cover image; `bookColor` is the book cover **and** the vinyl sleeve color; `vinylColor` is the
+  cover image; for polaroids `kind` is the format (mini/square/wide); `bookColor` is the book cover **and** the vinyl sleeve color; `vinylColor` is the
   disc. `Item.tsx` branches on `item.type` to render.
 - **Backend:** `server/index.js` is an Express app with a JSON-file store
   (`server/data/boards.json`, gitignored). Endpoints: `GET/POST /api/boards`,
@@ -62,7 +62,7 @@ internal identifiers still use the old names on purpose (see "Naming" below); do
 - Modals (`BookModal`, `MusicModal`) take an optional `item` prop: absent = "add" mode, present
   = "edit" mode (double-click a placed item → `openEditModal(id)` → Editor renders the modal
   with that item). Heading/CTA switch on `editing`.
-- Snapping: trinkets, books, and vinyl call `attemptSnap()` on drag end to rest on the nearest
+- Snapping: trinkets, books, vinyl, and polaroids call `attemptSnap()` on drag end to rest on the nearest
   shelf and parent to it; shelves snap to pegs.
 - Share links encode the whole board client-side with `lz-string` (`lib/share.ts`) — no server.
   Publishing to the gallery is the only thing that needs the backend.

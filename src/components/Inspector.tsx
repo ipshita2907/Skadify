@@ -94,6 +94,8 @@ export function Inspector() {
           ? item.text || "Book"
           : item.type === "vinyl"
             ? item.text || "Record"
+            : item.type === "polaroid"
+              ? item.text || "Polaroid"
             : item.label || "Trinket";
 
   return (

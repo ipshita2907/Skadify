@@ -1,4 +1,4 @@
-export type ItemType = "trinket" | "shelf" | "note" | "book" | "vinyl";
+export type ItemType = "trinket" | "shelf" | "note" | "book" | "vinyl" | "polaroid";
 export type BookOrientation = "cover" | "spine" | "angled";
 
 export interface BoardItem {
@@ -11,6 +11,7 @@ export interface BoardItem {
   label?: string;
   /** text content for notes, or the book title */
   text?: string;
+  /** polaroid: the caption is stored in `text`; the format (mini | square | wide) in `kind` */
   /** book / vinyl: external link (URL — a music service for vinyl) */
   link?: string;
   /** book: how it sits on the board */
