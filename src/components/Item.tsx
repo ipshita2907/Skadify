@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { BoardItem, BookOrientation } from "../types";
+import { DEFAULT_SHADOW, type BoardItem, type BookOrientation } from "../types";
 import { useBoard, beginDrag, endDrag, snapToPeg } from "../lib/store";
 import { NOTES, ATTACHMENT_MAP, WASHI_MAP, isWashi, isAlnum } from "../data/catalog";
 
@@ -524,7 +524,7 @@ export function Item({
     transformOrigin: "center bottom",
     zIndex: item.z,
     // shadow-strength multiplier read by the trinket shadow filters
-    ["--sh" as string]: item.shadow ?? 1,
+    ["--sh" as string]: item.shadow ?? DEFAULT_SHADOW,
   };
 
   if (item.type === "shelf") {

@@ -1,5 +1,6 @@
 import { useBoard } from "../lib/store";
 import { ATTACHMENT_MAP } from "../data/catalog";
+import { DEFAULT_SHADOW } from "../types";
 
 function Slider({
   label,
@@ -162,11 +163,11 @@ export function Inspector() {
         </label>
       )}
 
-      {item.type === "trinket" && (
+      {(item.type === "trinket" || item.type === "polaroid") && (
         <Slider
           label="Shadow"
           hint="How much it lifts off the board"
-          value={item.shadow ?? 1}
+          value={item.shadow ?? DEFAULT_SHADOW}
           min={0}
           max={2}
           step={0.05}

@@ -1,6 +1,9 @@
 export type ItemType = "trinket" | "shelf" | "note" | "book" | "vinyl" | "polaroid";
 export type BookOrientation = "cover" | "spine" | "angled";
 
+/** default shadow strength for trinkets & polaroids when `shadow` is unset */
+export const DEFAULT_SHADOW = 0.5;
+
 export interface BoardItem {
   id: string;
   type: ItemType;
@@ -28,7 +31,7 @@ export interface BoardItem {
   z: number;
   /** width for shelves (px) */
   width?: number;
-  /** shadow strength multiplier for trinkets (1 = default); undefined = 1 */
+  /** shadow strength multiplier for trinkets (1 = full); undefined = DEFAULT_SHADOW */
   shadow?: number;
   /** shelf this trinket rests on */
   parentId?: string;
