@@ -28,6 +28,8 @@ export function ContextMenu({
   const sendBackward = useBoard((s) => s.sendBackward);
   const removeItem = useBoard((s) => s.removeItem);
   const clipboard = useBoard((s) => s.clipboard);
+  const undo = useBoard((s) => s.undo);
+  const canUndo = useBoard((s) => s.past.length > 0);
 
   const menuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
@@ -54,6 +56,8 @@ export function ContextMenu({
   };
 
   const rows: Row[] = [
+    { label: "Undo", hint: `${MOD}Z`, run: act(undo), disabled: !canUndo },
+    "divider",
     { label: "Duplicate", run: act(() => duplicateItem(itemId)) },
     { label: "Copy", hint: `${MOD}C`, run: act(copySelection) },
     { label: "Paste", hint: `${MOD}V`, run: act(pasteClipboard), disabled: !clipboard.length },

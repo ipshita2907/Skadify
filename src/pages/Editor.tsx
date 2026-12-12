@@ -38,7 +38,7 @@ export default function Editor() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // keyboard shortcuts: Delete/Backspace removes, Cmd/Ctrl+C / +V copy & paste
+  // keyboard shortcuts: Delete/Backspace removes, Cmd/Ctrl+C / +V copy & paste, Cmd/Ctrl+Z undo
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -52,6 +52,9 @@ export default function Editor() {
           e.preventDefault();
           s.removeSelection();
         }
+      } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        s.undo();
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
         // select all items
         e.preventDefault();
