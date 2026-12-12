@@ -156,6 +156,40 @@ function Figure({ p }: { p: LegoPieceDef }) {
   );
 }
 
+export interface LegoAnchors {
+  /** full svg size in stud units (incl. padding) */
+  size: [number, number];
+  /** front-left corner of the stud surface (where a piece above lands), if it has studs */
+  top?: { x: number; y: number; studs: number };
+  /** front-left corner of the underside (what lands on a stud surface) */
+  bottom: { x: number; y: number; foot: number };
+}
+
+/** stacking geometry in stud units, measured from the svg's top-left corner */
+export function legoAnchors(kind: string): LegoAnchors | null {
+  const p = LEGO_MAP[kind];
+  if (!p) return null;
+  const [w, h] = dims(p);
+  const size: [number, number] = [w + PAD * 2, h + PAD * 2];
+  const at = (x: number, y: number) => ({ x: x + PAD, y: y + PAD });
+  switch (p.shape) {
+    case "head":
+      return { size, bottom: { ...at(0, 1.15), foot: 1 } };
+    case "figure":
+      return { size, bottom: { ...at(0.45, 3.94), foot: 1 } };
+    case "round": {
+      const bottom = h - (p.w / 2) * 0.4;
+      return { size, top: { ...at(0, bottom - heightOf(p)), studs: p.w }, bottom: { ...at(0, bottom), foot: p.w } };
+    }
+    default:
+      return {
+        size,
+        top: p.shape === "tile" ? undefined : { ...at(0, h - heightOf(p)), studs: p.w },
+        bottom: { ...at(0, h), foot: p.w },
+      };
+  }
+}
+
 /** an SVG toy brick / figure. `unit` = px per stud; `fit` caps the longest side instead. */
 export function LegoPiece({ kind, unit = 18, fit }: { kind: string; unit?: number; fit?: number }) {
   const p = LEGO_MAP[kind];

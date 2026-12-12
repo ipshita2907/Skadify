@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { nanoid } from "nanoid";
 import type { BoardItem, BoardState, BookOrientation } from "../types";
-import { BOARD_COLORS } from "../data/catalog";
+import { BOARD_COLORS, isLego } from "../data/catalog";
 
 // Pegboard grid geometry — must match the .pegboard background in styles.css
 // (34px tile, pattern offset 8px, dot centered in each tile at 17px → 25px origin).
@@ -146,6 +146,22 @@ function nextZ() {
 
 type ReorderMode = "front" | "back" | "forward" | "backward";
 /** Reassign clean sequential z values with `id` moved per `mode`. */
+/** every item resting on `id`, directly or via a stack (e.g. Lego bricks on bricks), parents first */
+export function descendantsOf(items: BoardItem[], id: string): string[] {
+  const out: string[] = [];
+  const seen = new Set([id]);
+  for (let k = -1; k < out.length; k++) {
+    const pid = k < 0 ? id : out[k];
+    for (const c of items) {
+      if (c.parentId === pid && !seen.has(c.id)) {
+        seen.add(c.id);
+        out.push(c.id);
+      }
+    }
+  }
+  return out;
+}
+
 function reorderItems(items: BoardItem[], id: string, mode: ReorderMode): BoardItem[] {
   const sorted = [...items].sort((a, b) => (a.z || 0) - (b.z || 0));
   const idx = sorted.findIndex((i) => i.id === id);
@@ -234,7 +250,8 @@ export const useBoard = create<Store>((set, get) => ({
         x: at?.x ?? START.x + Math.random() * 40,
         y: at?.y ?? START.y + Math.random() * 40,
         scale: 1,
-        rotation: (Math.random() - 0.5) * 8,
+        // bricks sit square so their studs line up when stacked
+        rotation: isLego(kind) ? 0 : (Math.random() - 0.5) * 8,
         z: nextZ(),
       };
       return {
@@ -451,12 +468,8 @@ export const useBoard = create<Store>((set, get) => ({
     set((s) => {
       const item = s.items.find((i) => i.id === id);
       if (!item) return {};
-      const ids = new Set<string>([id]);
-      if (item.type === "shelf") {
-        s.items.forEach((c) => {
-          if (c.parentId === id) ids.add(c.id);
-        });
-      }
+      // whatever rests on it (shelf trinkets, stacked bricks) moves along
+      const ids = new Set<string>([id, ...descendantsOf(s.items, id)]);
       return {
         items: s.items.map((i) =>
           ids.has(i.id) ? { ...i, x: i.x + dx, y: i.y + dy } : i
@@ -467,10 +480,8 @@ export const useBoard = create<Store>((set, get) => ({
   moveSelectionBy: (dx, dy) =>
     set((s) => {
       const ids = new Set(s.selectedIds);
-      // also carry along trinkets resting on any selected shelf
-      s.items.forEach((c) => {
-        if (c.parentId && ids.has(c.parentId)) ids.add(c.id);
-      });
+      // also carry along anything resting on a selected item (shelf trinkets, stacked bricks)
+      s.selectedIds.forEach((id) => descendantsOf(s.items, id).forEach((c) => ids.add(c)));
       return {
         items: s.items.map((i) =>
           ids.has(i.id) ? { ...i, x: i.x + dx, y: i.y + dy } : i
@@ -498,7 +509,12 @@ export const useBoard = create<Store>((set, get) => ({
     })),
 
   bringToFront: (id) =>
-    set((s) => ({ items: reorderItems(s.items, id, "front") })),
+    set((s) => {
+      // keep anything stacked on it above it
+      let items = reorderItems(s.items, id, "front");
+      for (const c of descendantsOf(items, id)) items = reorderItems(items, c, "front");
+      return { items };
+    }),
   sendToBack: (id) =>
     set((s) => ({ items: reorderItems(s.items, id, "back") })),
   bringForward: (id) =>

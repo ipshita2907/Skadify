@@ -62,6 +62,10 @@ internal identifiers still use the old names on purpose (see "Naming" below); do
 - Lego trinkets are SVG, not emoji: kinds use the `lego-` prefix (built by `lego()` in
   `catalog.ts`) and render via `components/LegoPiece.tsx`. They're excluded from `ALL_TRINKETS`
   (trinket of the day renders `kind` as raw text). Figures are an original "block buddy" design.
+  Lego pieces stack: on drop, `attemptLegoStack` (Item.tsx) snaps a piece's underside onto the
+  nearest brick's studs using `legoAnchors()` and sets `parentId` to it. Pieces are added with
+  0° rotation (tilted pieces don't stack). `descendantsOf()` in the store makes moves and
+  bring-to-front carry the whole stack.
 - Modals (`BookModal`, `MusicModal`) take an optional `item` prop: absent = "add" mode, present
   = "edit" mode (double-click a placed item → `openEditModal(id)` → Editor renders the modal
   with that item). Heading/CTA switch on `editing`.

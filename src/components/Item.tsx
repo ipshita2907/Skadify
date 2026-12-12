@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 import { DEFAULT_SHADOW, type BoardItem, type BookOrientation } from "../types";
-import { useBoard, beginDrag, endDrag, snapToPeg } from "../lib/store";
+import { useBoard, beginDrag, endDrag, snapToPeg, descendantsOf } from "../lib/store";
 import { NOTES, ATTACHMENT_MAP, WASHI_MAP, isWashi, isAlnum, isLego } from "../data/catalog";
-import { LegoPiece } from "./LegoPiece";
+import { LegoPiece, legoAnchors } from "./LegoPiece";
 
 const EMOJI_BASE = 56; // px at scale 1
 
@@ -478,10 +478,53 @@ export function Item({
     if (dx || dy) dragMoveBy(item.id, dx, dy);
   };
 
+  /** click a Lego piece onto the studs of the nearest brick below it; true if it stacked */
+  const attemptLegoStack = (board: HTMLElement): boolean => {
+    const me = legoAnchors(item.kind);
+    const state = useBoard.getState();
+    const cur = state.items.find((i) => i.id === item.id);
+    if (!me || !cur || Math.abs(cur.rotation % 360) > 2) return false;
+    const svgOf = (id: string) =>
+      board.querySelector<SVGSVGElement>(`[data-item="${id}"] svg.lego-piece`)?.getBoundingClientRect();
+    const mr = svgOf(item.id);
+    if (!mr) return false;
+    const mk = mr.width / me.size[0]; // px per stud
+    const bx = mr.left + me.bottom.x * mk;
+    const by = mr.top + me.bottom.y * mk;
+    const exclude = new Set([item.id, ...descendantsOf(state.items, item.id)]);
+    let best: { id: string; dx: number; dy: number; d: number } | null = null;
+    for (const o of state.items) {
+      if (exclude.has(o.id) || o.type !== "trinket" || !isLego(o.kind)) continue;
+      if (Math.abs(o.rotation % 360) > 2) continue;
+      const a = legoAnchors(o.kind);
+      const r = a?.top && svgOf(o.id);
+      if (!a?.top || !r) continue;
+      const k = r.width / a.size[0];
+      if (Math.abs(k - mk) / k > 0.12) continue; // studs must be the same pitch
+      const ax = r.left + a.top.x * k;
+      const ay = r.top + a.top.y * k;
+      const dy = ay - by;
+      if (Math.abs(dy) > k * 1.1) continue;
+      // which stud column lines up, keeping at least one stud overlapping
+      const raw = (bx - ax) / k;
+      if (raw < -me.bottom.foot - 0.4 || raw > a.top.studs + 0.4) continue;
+      const col = Math.max(-(me.bottom.foot - 1), Math.min(a.top.studs - 1, Math.round(raw)));
+      const dx = ax + col * k - bx;
+      const d = Math.hypot(dx, dy);
+      if (!best || d < best.d) best = { id: o.id, dx, dy, d };
+    }
+    if (!best) return false;
+    dragMoveBy(item.id, best.dx, best.dy);
+    setParent(item.id, best.id);
+    triggerLand();
+    return true;
+  };
+
   const attemptSnap = () => {
     const board = boardRef.current;
     const el = elRef.current;
     if (!board || !el) return;
+    if (item.type === "trinket" && isLego(item.kind) && attemptLegoStack(board)) return;
     const boardRect = board.getBoundingClientRect();
     const r = el.getBoundingClientRect();
     const anchorX = r.left + r.width / 2;
@@ -501,13 +544,13 @@ export function Item({
 
     if (target) {
       // rest the trinket's bottom on the shelf surface
-      const cur = useBoard.getState().items.find((i) => i.id === item.id)!;
       // emoji glyphs don't fill the bottom of their line-box, so the visible
       // trinket floats above the shelf — sink it down so the glyph sits flush.
-      const isEmoji = item.type === "trinket" && item.kind !== "custom" && !isWashi(item.kind);
+      const isEmoji = item.type === "trinket" && item.kind !== "custom" && !isWashi(item.kind) && !isLego(item.kind);
       const overlap = isEmoji ? r.height * 0.13 : 0;
       const deltaY = target.topY - anchorBottom + overlap;
-      moveItem(item.id, cur.x, cur.y + deltaY);
+      // dragMoveBy so anything stacked on it (e.g. bricks) comes along
+      dragMoveBy(item.id, 0, deltaY);
       setParent(item.id, target.id);
       // make the snap obvious: a little drop-and-settle bounce…
       triggerLand();
