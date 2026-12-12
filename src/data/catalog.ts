@@ -26,6 +26,73 @@ export const ALPHANUMERICS: CatalogTrinket[] = [...LETTER_TRINKETS, ...NUMBER_TR
 /** single A–Z / 0–9 characters rendered as marker glyphs, not emoji */
 export const isAlnum = (kind: string) => /^[A-Za-z0-9]$/.test(kind);
 
+/** toy building bricks — drawn as SVG (see LegoPiece.tsx), not emoji */
+export type LegoShape = "brick" | "plate" | "tile" | "round" | "head" | "figure";
+export interface LegoPieceDef {
+  kind: string;
+  label: string;
+  shape: LegoShape;
+  /** studs across the front */
+  w: number;
+  /** studs deep */
+  d: number;
+  color: string;
+  /** torso color for figures */
+  accent?: string;
+}
+const LC = {
+  red: "#d01712",
+  blue: "#0a5bc2",
+  yellow: "#f6c400",
+  green: "#2f9e44",
+  white: "#f4f4f0",
+  black: "#2a2a2e",
+  orange: "#f2770c",
+  pink: "#f59bc7",
+  lavender: "#b49ae0",
+  teal: "#1fa6a0",
+  lime: "#a5c93a",
+  tan: "#dcc596",
+};
+const lego = (shape: LegoShape, w: number, d: number, color: keyof typeof LC, label: string, accent?: keyof typeof LC): LegoPieceDef => ({
+  kind: `lego-${shape}-${w}x${d}-${color}${accent ? "-" + accent : ""}`,
+  label,
+  shape,
+  w,
+  d,
+  color: LC[color],
+  accent: accent ? LC[accent] : undefined,
+});
+export const LEGO: LegoPieceDef[] = [
+  lego("brick", 2, 2, "red", "Red 2×2 brick"),
+  lego("brick", 4, 2, "red", "Red 2×4 brick"),
+  lego("brick", 4, 2, "blue", "Blue 2×4 brick"),
+  lego("brick", 4, 2, "yellow", "Yellow 2×4 brick"),
+  lego("brick", 4, 2, "green", "Green 2×4 brick"),
+  lego("brick", 2, 2, "blue", "Blue 2×2 brick"),
+  lego("brick", 2, 2, "yellow", "Yellow 2×2 brick"),
+  lego("brick", 2, 2, "white", "White 2×2 brick"),
+  lego("brick", 2, 1, "orange", "Orange 1×2 brick"),
+  lego("brick", 1, 1, "pink", "Pink 1×1 brick"),
+  lego("brick", 6, 1, "lavender", "Lavender 1×6 brick"),
+  lego("brick", 3, 2, "teal", "Teal 2×3 brick"),
+  lego("brick", 4, 2, "black", "Black 2×4 brick"),
+  lego("plate", 4, 2, "lime", "Lime 2×4 plate"),
+  lego("plate", 2, 2, "pink", "Pink 2×2 plate"),
+  lego("plate", 6, 2, "tan", "Tan 2×6 plate"),
+  lego("tile", 2, 2, "lavender", "Lavender 2×2 tile"),
+  lego("tile", 4, 1, "white", "White 1×4 tile"),
+  lego("round", 1, 1, "yellow", "Yellow round stud"),
+  lego("round", 1, 1, "red", "Red round stud"),
+  lego("round", 2, 2, "teal", "Teal 2×2 round brick"),
+  lego("head", 1, 1, "tan", "Block buddy head"),
+  lego("figure", 1, 1, "tan", "Block buddy (red)", "red"),
+  lego("figure", 1, 1, "tan", "Block buddy (blue)", "blue"),
+  lego("figure", 1, 1, "tan", "Block buddy (green)", "green"),
+];
+export const LEGO_MAP: Record<string, LegoPieceDef> = Object.fromEntries(LEGO.map((l) => [l.kind, l]));
+export const isLego = (kind: string) => kind.startsWith("lego-");
+
 export const CATALOG: CatalogCategory[] = [
   {
     id: "nature",
@@ -169,6 +236,12 @@ export const CATALOG: CatalogCategory[] = [
     ],
   },
   {
+    id: "lego",
+    name: "Lego",
+    icon: "🧱",
+    items: LEGO.map(({ kind, label }) => ({ kind, label })),
+  },
+  {
     id: "alphanumerics",
     name: "ABC · 123",
     icon: "🔤",
@@ -200,12 +273,12 @@ export const WASHI_MAP: Record<string, WashiStyle> = Object.fromEntries(
 );
 export const isWashi = (kind: string) => kind.startsWith("washi-");
 
-/** flattened built-in trinkets for the daily pick (emoji only; excludes Made-by-you & washi) */
+/** flattened built-in trinkets for the daily pick (emoji only; excludes Made-by-you, washi & lego) */
 export const ALL_TRINKETS: CatalogTrinket[] = CATALOG.filter(
   (c) => c.id !== MADE_BY_YOU
 )
   .flatMap((c) => c.items)
-  .filter((t) => !isWashi(t.kind));
+  .filter((t) => !isWashi(t.kind) && !isLego(t.kind));
 
 /** a stable "trinket of the day" that rotates once per calendar day */
 export function trinketOfTheDay(): CatalogTrinket {

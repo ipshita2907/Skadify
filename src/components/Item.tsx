@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { DEFAULT_SHADOW, type BoardItem, type BookOrientation } from "../types";
 import { useBoard, beginDrag, endDrag, snapToPeg } from "../lib/store";
-import { NOTES, ATTACHMENT_MAP, WASHI_MAP, isWashi, isAlnum } from "../data/catalog";
+import { NOTES, ATTACHMENT_MAP, WASHI_MAP, isWashi, isAlnum, isLego } from "../data/catalog";
+import { LegoPiece } from "./LegoPiece";
 
 const EMOJI_BASE = 56; // px at scale 1
 
@@ -723,6 +724,8 @@ export function Item({
               draggable={false}
               style={{ height: EMOJI_BASE * 1.4, width: "auto", display: "block", pointerEvents: "none" }}
             />
+          ) : isLego(item.kind) ? (
+            <LegoPiece kind={item.kind} />
           ) : isAlnum(item.kind) ? (
             <span className="alnum-glyph" style={{ fontSize: EMOJI_BASE }}>
               {item.kind}

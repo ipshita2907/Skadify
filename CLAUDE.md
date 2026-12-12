@@ -59,6 +59,9 @@ internal identifiers still use the old names on purpose (see "Naming" below); do
   snap handling in `Item.tsx`, CSS in `styles.css`, a sidebar tab/panel in `Sidebar.tsx`, and
   wiring in `Editor.tsx`. Books (`BookModal`) and vinyl (`MusicModal`) are the reference
   implementations — mirror them.
+- Lego trinkets are SVG, not emoji: kinds use the `lego-` prefix (built by `lego()` in
+  `catalog.ts`) and render via `components/LegoPiece.tsx`. They're excluded from `ALL_TRINKETS`
+  (trinket of the day renders `kind` as raw text). Figures are an original "block buddy" design.
 - Modals (`BookModal`, `MusicModal`) take an optional `item` prop: absent = "add" mode, present
   = "edit" mode (double-click a placed item → `openEditModal(id)` → Editor renders the modal
   with that item). Heading/CTA switch on `editing`.

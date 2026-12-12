@@ -6,7 +6,8 @@ import {
   MADE_BY_YOU,
   trinketOfTheDay,
 } from "../data/catalog";
-import { isWashi, isAlnum } from "../data/catalog";
+import { isWashi, isAlnum, isLego } from "../data/catalog";
+import { LegoPiece } from "./LegoPiece";
 import { useBoard, type CustomTrinket } from "../lib/store";
 import { AttachmentArt, WashiTape } from "./Item";
 import { CropTrinketModal } from "./CropTrinketModal";
@@ -181,6 +182,8 @@ export function Sidebar({
   const trinketGlyph = (kind: string) =>
     isWashi(kind) ? (
       <WashiTape kind={kind} width={48} />
+    ) : isLego(kind) ? (
+      <LegoPiece kind={kind} fit={42} />
     ) : isAlnum(kind) ? (
       <span className="alnum-glyph">{kind}</span>
     ) : (
