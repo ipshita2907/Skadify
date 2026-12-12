@@ -57,6 +57,8 @@ interface Store extends BoardState {
   editModalId: string | null;
   customTrinkets: CustomTrinket[];
   poofs: Poof[];
+  /** Board camera (zoom + pan). Not part of history or saved boards. */
+  view: BoardView;
   clipboard: BoardItem[];
   past: HistoryEntry[];
   future: HistoryEntry[];
@@ -104,6 +106,8 @@ interface Store extends BoardState {
   updateCustom: (id: string, src: string) => void;
   /** emit a sparkle "poof" at a board coordinate (auto-clears) */
   addPoof: (x: number, y: number) => void;
+  setView: (v: Partial<BoardView>) => void;
+  resetView: () => void;
 
   moveItem: (id: string, x: number, y: number, parentId?: string | null) => void;
   /** move by delta; if the item is a shelf, its resting trinkets move with it */
@@ -134,6 +138,19 @@ interface Store extends BoardState {
 }
 
 const START = { x: 260, y: 200 };
+
+export type BoardView = { zoom: number; panX: number; panY: number };
+export const DEFAULT_VIEW: BoardView = { zoom: 1, panX: 0, panY: 0 };
+export const MIN_ZOOM = 0.25;
+export const MAX_ZOOM = 3;
+export const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+
+/** where new items appear: the START spot on screen, converted to board px for the current view */
+function startPt() {
+  const { zoom, panX, panY } = useBoard.getState().view;
+  return { x: (START.x - panX) / zoom, y: (START.y - panY) / zoom };
+}
+
 
 function snapshot(s: Store): HistoryEntry {
   return { items: s.items.map((i) => ({ ...i })), boardColor: s.boardColor, boardImage: s.boardImage ?? null };
@@ -195,6 +212,7 @@ export const useBoard = create<Store>((set, get) => ({
   editModalId: null,
   customTrinkets: loadCustom(),
   poofs: [],
+  view: { ...DEFAULT_VIEW },
   clipboard: [],
   past: [],
   future: [],
@@ -247,8 +265,8 @@ export const useBoard = create<Store>((set, get) => ({
         type: "trinket",
         kind,
         label,
-        x: at?.x ?? START.x + Math.random() * 40,
-        y: at?.y ?? START.y + Math.random() * 40,
+        x: at?.x ?? startPt().x + Math.random() * 40,
+        y: at?.y ?? startPt().y + Math.random() * 40,
         scale: 1,
         // bricks sit square so their studs line up when stacked
         rotation: isLego(kind) ? 0 : (Math.random() - 0.5) * 8,
@@ -271,8 +289,8 @@ export const useBoard = create<Store>((set, get) => ({
         kind: "custom",
         src,
         label,
-        x: at?.x ?? START.x,
-        y: at?.y ?? START.y,
+        x: at?.x ?? startPt().x,
+        y: at?.y ?? startPt().y,
         scale: 1,
         rotation: (Math.random() - 0.5) * 6,
         z: nextZ(),
@@ -300,8 +318,8 @@ export const useBoard = create<Store>((set, get) => ({
         type: "shelf",
         kind,
         // attachments mount on the pegs — snap the starting position to the grid
-        x: snapToPeg(at?.x ?? START.x - width / 2),
-        y: snapToPeg(at?.y ?? START.y),
+        x: snapToPeg(at?.x ?? startPt().x - width / 2),
+        y: snapToPeg(at?.y ?? startPt().y),
         scale: 1,
         rotation: 0,
         z: nextZ(),
@@ -323,8 +341,8 @@ export const useBoard = create<Store>((set, get) => ({
         type: "note",
         kind,
         text: "",
-        x: at?.x ?? START.x + Math.random() * 30,
-        y: at?.y ?? START.y + Math.random() * 30,
+        x: at?.x ?? startPt().x + Math.random() * 30,
+        y: at?.y ?? startPt().y + Math.random() * 30,
         scale: 1,
         rotation: (Math.random() - 0.5) * 5,
         z: nextZ(),
@@ -351,8 +369,8 @@ export const useBoard = create<Store>((set, get) => ({
         link: link || undefined,
         orientation,
         bookColor: color,
-        x: START.x + Math.random() * 30,
-        y: START.y + Math.random() * 30,
+        x: startPt().x + Math.random() * 30,
+        y: startPt().y + Math.random() * 30,
         scale: 1,
         rotation: (Math.random() - 0.5) * 6,
         z: nextZ(),
@@ -377,8 +395,8 @@ export const useBoard = create<Store>((set, get) => ({
         link: link || undefined,
         bookColor: sleeveColor,
         vinylColor,
-        x: START.x + Math.random() * 30,
-        y: START.y + Math.random() * 30,
+        x: startPt().x + Math.random() * 30,
+        y: startPt().y + Math.random() * 30,
         scale: 1,
         rotation: (Math.random() - 0.5) * 6,
         z: nextZ(),
@@ -400,8 +418,8 @@ export const useBoard = create<Store>((set, get) => ({
         kind: format,
         text: caption || undefined,
         src,
-        x: START.x + Math.random() * 30,
-        y: START.y + Math.random() * 30,
+        x: startPt().x + Math.random() * 30,
+        y: startPt().y + Math.random() * 30,
         scale: 1,
         rotation: (Math.random() - 0.5) * 8,
         z: nextZ(),
@@ -614,8 +632,17 @@ export const useBoard = create<Store>((set, get) => ({
       editingId: null,
       past: [],
       future: [],
+      view: { ...DEFAULT_VIEW },
     }));
   },
+
+  setView: (v) =>
+    set((s) => {
+      const zoom = clampZoom(v.zoom ?? s.view.zoom);
+      return { view: { zoom, panX: v.panX ?? s.view.panX, panY: v.panY ?? s.view.panY } };
+    }),
+
+  resetView: () => set({ view: { ...DEFAULT_VIEW } }),
 
   clearBoard: () =>
     set((s) => ({

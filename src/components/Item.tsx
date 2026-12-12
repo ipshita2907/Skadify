@@ -423,8 +423,10 @@ export function Item({
 
   const onPointerMove = (e: React.PointerEvent) => {
     if (!drag.current?.on) return;
-    const dx = e.clientX - drag.current.lx;
-    const dy = e.clientY - drag.current.ly;
+    // screen px → board px (the board may be zoomed)
+    const z = useBoard.getState().view.zoom;
+    const dx = (e.clientX - drag.current.lx) / z;
+    const dy = (e.clientY - drag.current.ly) / z;
     if (Math.abs(dx) + Math.abs(dy) > 1) drag.current.moved = true;
     drag.current.lx = e.clientX;
     drag.current.ly = e.clientY;
@@ -514,7 +516,8 @@ export function Item({
       if (!best || d < best.d) best = { id: o.id, dx, dy, d };
     }
     if (!best) return false;
-    dragMoveBy(item.id, best.dx, best.dy);
+    const z = state.view.zoom;
+    dragMoveBy(item.id, best.dx / z, best.dy / z);
     setParent(item.id, best.id);
     triggerLand();
     return true;
@@ -550,12 +553,13 @@ export function Item({
       const overlap = isEmoji ? r.height * 0.13 : 0;
       const deltaY = target.topY - anchorBottom + overlap;
       // dragMoveBy so anything stacked on it (e.g. bricks) comes along
-      dragMoveBy(item.id, 0, deltaY);
+      const { zoom, panX, panY } = useBoard.getState().view;
+      dragMoveBy(item.id, 0, deltaY / zoom);
       setParent(item.id, target.id);
       // make the snap obvious: a little drop-and-settle bounce…
       triggerLand();
       // …plus a soft sparkle "poof" where it landed (board coords)
-      addPoof(anchorX - boardRect.left, target.topY - boardRect.top);
+      addPoof((anchorX - boardRect.left - panX) / zoom, (target.topY - boardRect.top - panY) / zoom);
     } else {
       setParent(item.id, null);
     }

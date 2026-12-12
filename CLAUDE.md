@@ -71,6 +71,11 @@ internal identifiers still use the old names on purpose (see "Naming" below); do
   with that item). Heading/CTA switch on `editing`.
 - Snapping: trinkets, books, vinyl, and polaroids call `attemptSnap()` on drag end to rest on the nearest
   shelf and parent to it; shelves snap to pegs.
+- Zoom/pan: `view` ({zoom, pan}) lives in the store but is **not** in history or saved boards.
+  Items render inside Pegboard's `.board-world` layer (`translate(pan) scale(zoom)`), so item
+  coordinates stay in board px; anything converting screen deltas (drag, snap, Lego stack, poof)
+  must divide by `view.zoom`. Exports/thumbnails run through `withExportView` (lib/export.ts) to
+  temporarily reset the view.
 - Share links encode the whole board client-side with `lz-string` (`lib/share.ts`) — no server.
   Publishing to the gallery is the only thing that needs the backend.
 

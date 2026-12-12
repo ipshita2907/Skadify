@@ -9,7 +9,7 @@ import { PhotoTrinketModal } from "../components/PhotoTrinketModal";
 import { BookModal } from "../components/BookModal";
 import { MusicModal } from "../components/MusicModal";
 import { PolaroidModal } from "../components/PolaroidModal";
-import { useBoard } from "../lib/store";
+import { useBoard, clampZoom } from "../lib/store";
 import { decodeBoard } from "../lib/share";
 
 export default function Editor() {
@@ -38,7 +38,8 @@ export default function Editor() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // keyboard shortcuts: Delete/Backspace removes, Cmd/Ctrl+C / +V copy & paste, Cmd/Ctrl+Z undo
+  // keyboard shortcuts: Delete/Backspace removes, Cmd/Ctrl+C / +V copy & paste, Cmd/Ctrl+Z undo,
+  // Cmd/Ctrl + / − / 0 zoom in / out / reset
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -55,6 +56,21 @@ export default function Editor() {
       } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
         e.preventDefault();
         s.undo();
+      } else if ((e.metaKey || e.ctrlKey) && (e.key === "=" || e.key === "+" || e.key === "-" || e.key === "0")) {
+        // zoom the board around its center; ⌘/Ctrl 0 resets the view
+        e.preventDefault();
+        if (e.key === "0") return s.resetView();
+        const b = boardRef.current;
+        if (!b) return;
+        const { zoom, panX, panY } = s.view;
+        const next = clampZoom(zoom * (e.key === "-" ? 1 / 1.2 : 1.2));
+        const cx = b.clientWidth / 2;
+        const cy = b.clientHeight / 2;
+        s.setView({
+          zoom: next,
+          panX: cx - ((cx - panX) / zoom) * next,
+          panY: cy - ((cy - panY) / zoom) * next,
+        });
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
         // select all items
         e.preventDefault();

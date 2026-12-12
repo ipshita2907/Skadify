@@ -81,7 +81,11 @@ body {
     inset: 0;
     z-index: 1;
     pointer-events: none;
-    background-image: radial-gradient(circle at center, var(--hole) 0 2.1px, transparent 2.6px);
+    background-image: radial-gradient(
+      circle at center,
+      var(--hole) 0 calc(2.1px * var(--zoom, 1)),
+      transparent calc(2.6px * var(--zoom, 1))
+    );
     background-size: 34px 34px;
     background-position: 8px 8px;
   }
@@ -409,7 +413,11 @@ body {
 }
 /* board fill honors the picked color (Paper preset = white) */
 [data-theme="minimal"] .peg-holes {
-  background-image: radial-gradient(circle at center, var(--hole) 0 2px, transparent 2.5px);
+  background-image: radial-gradient(
+    circle at center,
+    var(--hole) 0 calc(2px * var(--zoom, 1)),
+    transparent calc(2.5px * var(--zoom, 1))
+  );
 }
 /* lifelike trinkets: layered contact + ambient + float shadows, scaled by the
    per-item --sh multiplier (the Shadow slider), plus a touch of
@@ -579,6 +587,53 @@ textarea:focus-visible,
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   /* graceful fallback where backdrop-filter is unsupported */
   .glass { background: rgba(255, 255, 255, 0.82); }
+}
+
+/* zoom/pan camera layer: items live here in board px */
+.board-world {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  transform-origin: 0 0;
+}
+.zoom-controls {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 8px 20px -10px rgba(70, 105, 175, 0.55);
+  user-select: none;
+}
+.zoom-controls button {
+  min-width: 30px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 9px;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--ink, inherit);
+}
+.zoom-controls button:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.06);
+}
+.zoom-controls button:disabled {
+  opacity: 0.35;
+}
+.zoom-controls .zoom-pct {
+  font-size: 12px;
+  min-width: 48px;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-exporting] .zoom-controls {
+  display: none;
 }
 
 /* rubber-band marquee selection rectangle */
