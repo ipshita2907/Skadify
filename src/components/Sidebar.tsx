@@ -6,12 +6,13 @@ import {
   MADE_BY_YOU,
   trinketOfTheDay,
 } from "../data/catalog";
-import { isWashi, isAlnum } from "../data/catalog";
+import { isWashi, isAlnum, isLego } from "../data/catalog";
+import { LegoPiece } from "./LegoPiece";
 import { useBoard, type CustomTrinket } from "../lib/store";
 import { AttachmentArt, WashiTape } from "./Item";
 import { CropTrinketModal } from "./CropTrinketModal";
 
-type Tab = "trinkets" | "attachments" | "notes" | "books" | "music";
+type Tab = "trinkets" | "attachments" | "notes" | "books" | "music" | "polaroids";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "trinkets", label: "Trinkets" },
@@ -19,6 +20,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "notes", label: "Notes" },
   { id: "books", label: "Books" },
   { id: "music", label: "Music" },
+  { id: "polaroids", label: "Polaroids" },
 ];
 
 /** little wooden shelf icon that matches the shelves on the board */
@@ -71,11 +73,40 @@ function NoteIcon() {
   );
 }
 
+/** tiny polaroid frame icon */
+function PolaroidIcon() {
+  return (
+    <span
+      aria-hidden="true"
+      style={{
+        display: "inline-block",
+        width: 22,
+        height: 26,
+        background: "#fdfcf8",
+        padding: "2px 2px 7px",
+        borderRadius: 1.5,
+        boxShadow: "0 1px 3px rgba(0,0,0,0.3)",
+        transform: "rotate(-6deg)",
+      }}
+    >
+      <span
+        style={{
+          display: "block",
+          width: "100%",
+          height: "100%",
+          background: "linear-gradient(160deg, #8fc1e3 0 45%, #6aa26a 46% 100%)",
+        }}
+      />
+    </span>
+  );
+}
+
 function TabIcon({ id }: { id: Tab }) {
   if (id === "attachments") return <ShelfIcon />;
   if (id === "notes") return <NoteIcon />;
   if (id === "books") return <span style={{ fontSize: 20, lineHeight: 1 }}>📚</span>;
   if (id === "music") return <span style={{ fontSize: 20, lineHeight: 1 }}>💿</span>;
+  if (id === "polaroids") return <PolaroidIcon />;
   return <span style={{ fontSize: 22, lineHeight: 1 }}>🪴</span>;
 }
 
@@ -123,10 +154,12 @@ export function Sidebar({
   onAddPhoto,
   onAddBook,
   onAddMusic,
+  onAddPolaroid,
 }: {
   onAddPhoto: () => void;
   onAddBook: () => void;
   onAddMusic: () => void;
+  onAddPolaroid: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("trinkets");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -149,6 +182,8 @@ export function Sidebar({
   const trinketGlyph = (kind: string) =>
     isWashi(kind) ? (
       <WashiTape kind={kind} width={48} />
+    ) : isLego(kind) ? (
+      <LegoPiece kind={kind} fit={42} />
     ) : isAlnum(kind) ? (
       <span className="alnum-glyph">{kind}</span>
     ) : (
@@ -441,6 +476,19 @@ export function Sidebar({
             </p>
             <button className="btn btn-primary w-full justify-center" onClick={onAddMusic}>
               <span>💿</span> Add a record
+            </button>
+          </div>
+        )}
+
+        {tab === "polaroids" && (
+          <div className="flex-1 panel-scroll px-3 py-3 flex flex-col">
+            <h2 className="font-display text-[19px] font-bold mb-1">Polaroids</h2>
+            <p className="text-[12px] mb-4" style={{ color: "var(--muted)" }}>
+              Upload your own photos — they get printed as polaroids. Pick a size
+              (mini, square, or wide), add a caption, and pin them to your board.
+            </p>
+            <button className="btn btn-primary w-full justify-center" onClick={onAddPolaroid}>
+              <span>📸</span> Add polaroids
             </button>
           </div>
         )}

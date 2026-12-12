@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
-import type { BoardItem, BookOrientation } from "../types";
-import { useBoard, beginDrag, endDrag, snapToPeg } from "../lib/store";
-import { NOTES, ATTACHMENT_MAP, WASHI_MAP, isWashi, isAlnum } from "../data/catalog";
+import { DEFAULT_SHADOW, type BoardItem, type BookOrientation } from "../types";
+import { useBoard, beginDrag, endDrag, snapToPeg, descendantsOf } from "../lib/store";
+import { NOTES, ATTACHMENT_MAP, WASHI_MAP, isWashi, isAlnum, isLego } from "../data/catalog";
+import { LegoPiece, legoAnchors } from "./LegoPiece";
 
 const EMOJI_BASE = 56; // px at scale 1
 
@@ -296,6 +297,26 @@ export function BookArt({
   );
 }
 
+/** Polaroid formats: photo-window size in px (frame adds a border + thick chin). */
+export const POLAROID_FORMATS: Record<string, { label: string; w: number; h: number }> = {
+  mini: { label: "Mini", w: 74, h: 98 },
+  square: { label: "Square", w: 120, h: 120 },
+  wide: { label: "Wide", w: 168, h: 126 },
+};
+
+/** A polaroid print: white frame, photo window, handwritten caption on the chin. */
+export function PolaroidArt({ src, caption, format }: { src?: string; caption?: string; format: string }) {
+  const f = POLAROID_FORMATS[format] ?? POLAROID_FORMATS.square;
+  return (
+    <div className="polaroid" style={{ ["--pw" as string]: `${f.w}px`, ["--ph" as string]: `${f.h}px` }}>
+      <div className="polaroid-photo">
+        {src && <img src={src} alt={caption || "Polaroid"} draggable={false} />}
+      </div>
+      <div className="polaroid-caption">{caption}</div>
+    </div>
+  );
+}
+
 /** A vinyl record: album sleeve with the disc peeking out of the right side. */
 export function VinylArt({
   title,
@@ -385,13 +406,12 @@ export function Item({
       toggleSelect(item.id);
       return;
     }
-    // grabbing an item that's part of a multi-selection drags the whole group
-    const group = selected && selectedIds.length > 1;
+    // grabbing an item that's part of a multi-selection (or a group) drags them all
+    const inMulti = selected && selectedIds.length > 1;
+    if (!inMulti) select(item.id); // selecting a grouped item selects its whole group
+    const group = useBoard.getState().selectedIds.length > 1;
     drag.current = { on: true, lx: e.clientX, ly: e.clientY, moved: false, group };
-    if (!group) {
-      select(item.id);
-      bringToFront(item.id);
-    }
+    if (!group) bringToFront(item.id);
     beginDrag();
     try {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -402,8 +422,10 @@ export function Item({
 
   const onPointerMove = (e: React.PointerEvent) => {
     if (!drag.current?.on) return;
-    const dx = e.clientX - drag.current.lx;
-    const dy = e.clientY - drag.current.ly;
+    // screen px → board px (the board may be zoomed)
+    const z = useBoard.getState().view.zoom;
+    const dx = (e.clientX - drag.current.lx) / z;
+    const dy = (e.clientY - drag.current.ly) / z;
     if (Math.abs(dx) + Math.abs(dy) > 1) drag.current.moved = true;
     drag.current.lx = e.clientX;
     drag.current.ly = e.clientY;
@@ -443,7 +465,7 @@ export function Item({
     const group = drag.current.group;
     drag.current.on = false;
     // group drags move freely; single drags snap to shelves/pegs
-    if (moved && !group && (item.type === "trinket" || item.type === "book" || item.type === "vinyl")) attemptSnap();
+    if (moved && !group && (item.type === "trinket" || item.type === "book" || item.type === "vinyl" || item.type === "polaroid")) attemptSnap();
     else if (moved && !group && item.type === "shelf") snapAttachmentToPeg();
     endDrag();
   };
@@ -457,10 +479,54 @@ export function Item({
     if (dx || dy) dragMoveBy(item.id, dx, dy);
   };
 
+  /** click a Lego piece onto the studs of the nearest brick below it; true if it stacked */
+  const attemptLegoStack = (board: HTMLElement): boolean => {
+    const me = legoAnchors(item.kind);
+    const state = useBoard.getState();
+    const cur = state.items.find((i) => i.id === item.id);
+    if (!me || !cur || Math.abs(cur.rotation % 360) > 2) return false;
+    const svgOf = (id: string) =>
+      board.querySelector<SVGSVGElement>(`[data-item="${id}"] svg.lego-piece`)?.getBoundingClientRect();
+    const mr = svgOf(item.id);
+    if (!mr) return false;
+    const mk = mr.width / me.size[0]; // px per stud
+    const bx = mr.left + me.bottom.x * mk;
+    const by = mr.top + me.bottom.y * mk;
+    const exclude = new Set([item.id, ...descendantsOf(state.items, item.id)]);
+    let best: { id: string; dx: number; dy: number; d: number } | null = null;
+    for (const o of state.items) {
+      if (exclude.has(o.id) || o.type !== "trinket" || !isLego(o.kind)) continue;
+      if (Math.abs(o.rotation % 360) > 2) continue;
+      const a = legoAnchors(o.kind);
+      const r = a?.top && svgOf(o.id);
+      if (!a?.top || !r) continue;
+      const k = r.width / a.size[0];
+      if (Math.abs(k - mk) / k > 0.12) continue; // studs must be the same pitch
+      const ax = r.left + a.top.x * k;
+      const ay = r.top + a.top.y * k;
+      const dy = ay - by;
+      if (Math.abs(dy) > k * 1.1) continue;
+      // which stud column lines up, keeping at least one stud overlapping
+      const raw = (bx - ax) / k;
+      if (raw < -me.bottom.foot - 0.4 || raw > a.top.studs + 0.4) continue;
+      const col = Math.max(-(me.bottom.foot - 1), Math.min(a.top.studs - 1, Math.round(raw)));
+      const dx = ax + col * k - bx;
+      const d = Math.hypot(dx, dy);
+      if (!best || d < best.d) best = { id: o.id, dx, dy, d };
+    }
+    if (!best) return false;
+    const z = state.view.zoom;
+    dragMoveBy(item.id, best.dx / z, best.dy / z);
+    setParent(item.id, best.id);
+    triggerLand();
+    return true;
+  };
+
   const attemptSnap = () => {
     const board = boardRef.current;
     const el = elRef.current;
     if (!board || !el) return;
+    if (item.type === "trinket" && isLego(item.kind) && attemptLegoStack(board)) return;
     const boardRect = board.getBoundingClientRect();
     const r = el.getBoundingClientRect();
     const anchorX = r.left + r.width / 2;
@@ -480,18 +546,19 @@ export function Item({
 
     if (target) {
       // rest the trinket's bottom on the shelf surface
-      const cur = useBoard.getState().items.find((i) => i.id === item.id)!;
       // emoji glyphs don't fill the bottom of their line-box, so the visible
       // trinket floats above the shelf — sink it down so the glyph sits flush.
-      const isEmoji = item.type === "trinket" && item.kind !== "custom" && !isWashi(item.kind);
+      const isEmoji = item.type === "trinket" && item.kind !== "custom" && !isWashi(item.kind) && !isLego(item.kind);
       const overlap = isEmoji ? r.height * 0.13 : 0;
       const deltaY = target.topY - anchorBottom + overlap;
-      moveItem(item.id, cur.x, cur.y + deltaY);
+      // dragMoveBy so anything stacked on it (e.g. bricks) comes along
+      const { zoom, panX, panY } = useBoard.getState().view;
+      dragMoveBy(item.id, 0, deltaY / zoom);
       setParent(item.id, target.id);
       // make the snap obvious: a little drop-and-settle bounce…
       triggerLand();
       // …plus a soft sparkle "poof" where it landed (board coords)
-      addPoof(anchorX - boardRect.left, target.topY - boardRect.top);
+      addPoof((anchorX - boardRect.left - panX) / zoom, (target.topY - boardRect.top - panY) / zoom);
     } else {
       setParent(item.id, null);
     }
@@ -504,7 +571,7 @@ export function Item({
     transformOrigin: "center bottom",
     zIndex: item.z,
     // shadow-strength multiplier read by the trinket shadow filters
-    ["--sh" as string]: item.shadow ?? 1,
+    ["--sh" as string]: item.shadow ?? DEFAULT_SHADOW,
   };
 
   if (item.type === "shelf") {
@@ -597,6 +664,27 @@ export function Item({
     );
   }
 
+  if (item.type === "polaroid") {
+    return (
+      <div
+        ref={elRef}
+        data-item={item.id}
+        data-z={item.z}
+        className={`item polaroid-item ${selected ? "selected" : ""}`}
+        style={commonStyle}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onContextMenu={onCtx}
+        onDoubleClick={() => interactive && openEditModal(item.id)}
+        title={`${item.text || "Polaroid"} — double-click to edit`}
+      >
+        <PolaroidArt src={item.src} caption={item.text} format={item.kind} />
+        {soleSelected && interactive && <TransformHandles item={item} elRef={elRef} />}
+      </div>
+    );
+  }
+
   if (item.type === "note") {
     const w = item.width ?? 150;
     const ns = NOTE_MAP[item.kind] ?? NOTES[0];
@@ -682,6 +770,8 @@ export function Item({
               draggable={false}
               style={{ height: EMOJI_BASE * 1.4, width: "auto", display: "block", pointerEvents: "none" }}
             />
+          ) : isLego(item.kind) ? (
+            <LegoPiece kind={item.kind} />
           ) : isAlnum(item.kind) ? (
             <span className="alnum-glyph" style={{ fontSize: EMOJI_BASE }}>
               {item.kind}

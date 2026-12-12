@@ -8,7 +8,8 @@ import { Inspector } from "../components/Inspector";
 import { PhotoTrinketModal } from "../components/PhotoTrinketModal";
 import { BookModal } from "../components/BookModal";
 import { MusicModal } from "../components/MusicModal";
-import { useBoard } from "../lib/store";
+import { PolaroidModal } from "../components/PolaroidModal";
+import { useBoard, clampZoom } from "../lib/store";
 import { decodeBoard } from "../lib/share";
 
 export default function Editor() {
@@ -17,10 +18,11 @@ export default function Editor() {
   const [photoOpen, setPhotoOpen] = useState(false);
   const [bookOpen, setBookOpen] = useState(false);
   const [musicOpen, setMusicOpen] = useState(false);
+  const [polaroidOpen, setPolaroidOpen] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const loadBoard = useBoard((s) => s.loadBoard);
   const itemCount = useBoard((s) => s.items.length);
-  // a book/vinyl opened for editing via double-click
+  // a book/vinyl/polaroid opened for editing via double-click
   const editItem = useBoard((s) => s.items.find((i) => i.id === s.editModalId) ?? null);
   const closeEditModal = useBoard((s) => s.closeEditModal);
 
@@ -36,7 +38,8 @@ export default function Editor() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // keyboard shortcuts: Delete/Backspace removes, Cmd/Ctrl+C / +V copy & paste
+  // keyboard shortcuts: Delete/Backspace removes, Cmd/Ctrl+C / +V copy & paste, Cmd/Ctrl+Z undo,
+  // Cmd/Ctrl + / − / 0 zoom in / out / reset, Cmd/Ctrl+G group, Shift+Cmd/Ctrl+G ungroup
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -50,6 +53,29 @@ export default function Editor() {
           e.preventDefault();
           s.removeSelection();
         }
+      } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        s.undo();
+      } else if ((e.metaKey || e.ctrlKey) && (e.key === "=" || e.key === "+" || e.key === "-" || e.key === "0")) {
+        // zoom the board around its center; ⌘/Ctrl 0 resets the view
+        e.preventDefault();
+        if (e.key === "0") return s.resetView();
+        const b = boardRef.current;
+        if (!b) return;
+        const { zoom, panX, panY } = s.view;
+        const next = clampZoom(zoom * (e.key === "-" ? 1 / 1.2 : 1.2));
+        const cx = b.clientWidth / 2;
+        const cy = b.clientHeight / 2;
+        s.setView({
+          zoom: next,
+          panX: cx - ((cx - panX) / zoom) * next,
+          panY: cy - ((cy - panY) / zoom) * next,
+        });
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "g") {
+        // ⌘/Ctrl G groups the selection, ⇧⌘/Ctrl G ungroups it
+        e.preventDefault();
+        if (e.shiftKey) s.ungroupSelection();
+        else s.groupSelection();
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
         // select all items
         e.preventDefault();
@@ -84,6 +110,7 @@ export default function Editor() {
             onAddPhoto={() => setPhotoOpen(true)}
             onAddBook={() => setBookOpen(true)}
             onAddMusic={() => setMusicOpen(true)}
+            onAddPolaroid={() => setPolaroidOpen(true)}
           />
         </div>
 
@@ -136,6 +163,10 @@ export default function Editor() {
                   setDrawer(false);
                   setMusicOpen(true);
                 }}
+                onAddPolaroid={() => {
+                  setDrawer(false);
+                  setPolaroidOpen(true);
+                }}
               />
             </div>
           </div>
@@ -153,6 +184,7 @@ export default function Editor() {
       {photoOpen && <PhotoTrinketModal onClose={() => setPhotoOpen(false)} />}
       {bookOpen && <BookModal onClose={() => setBookOpen(false)} />}
       {musicOpen && <MusicModal onClose={() => setMusicOpen(false)} />}
+      {polaroidOpen && <PolaroidModal onClose={() => setPolaroidOpen(false)} />}
 
       {/* edit an existing book / vinyl (double-click on the board) */}
       {editItem?.type === "book" && (
@@ -160,6 +192,9 @@ export default function Editor() {
       )}
       {editItem?.type === "vinyl" && (
         <MusicModal key={editItem.id} item={editItem} onClose={closeEditModal} />
+      )}
+      {editItem?.type === "polaroid" && (
+        <PolaroidModal key={editItem.id} item={editItem} onClose={closeEditModal} />
       )}
     </div>
   );

@@ -1,5 +1,6 @@
 import { useBoard } from "../lib/store";
 import { ATTACHMENT_MAP } from "../data/catalog";
+import { DEFAULT_SHADOW } from "../types";
 
 function Slider({
   label,
@@ -53,6 +54,13 @@ export function Inspector() {
   const removeItem = useBoard((s) => s.removeItem);
   const copySelection = useBoard((s) => s.copySelection);
   const removeSelection = useBoard((s) => s.removeSelection);
+  const groupSelection = useBoard((s) => s.groupSelection);
+  const ungroupSelection = useBoard((s) => s.ungroupSelection);
+  // the selection is exactly one existing group → offer Ungroup, otherwise Group
+  const isOneGroup = useBoard((s) => {
+    const sel = s.items.filter((i) => s.selectedIds.includes(i.id));
+    return sel.length > 1 && !!sel[0].groupId && sel.every((i) => i.groupId === sel[0].groupId);
+  });
 
   if (selectedIds.length === 0) return null;
 
@@ -67,6 +75,17 @@ export function Inspector() {
         <span className="text-[13px] font-bold">{selectedIds.length} selected</span>
         <div className="w-px h-8" style={{ background: "var(--line)" }} />
         <div className="flex items-center gap-2">
+          {isOneGroup ? (
+            <button className="chip flex-col !py-1 !px-2.5 gap-0" title="Ungroup (⇧⌘/Ctrl+Shift G)" onClick={ungroupSelection}>
+              <span className="text-[15px] leading-tight">⬚</span>
+              <span className="text-[9px] font-bold uppercase" style={{ color: "var(--muted)" }}>Ungroup</span>
+            </button>
+          ) : (
+            <button className="chip flex-col !py-1 !px-2.5 gap-0" title="Group (⌘/Ctrl G)" onClick={groupSelection}>
+              <span className="text-[15px] leading-tight">▣</span>
+              <span className="text-[9px] font-bold uppercase" style={{ color: "var(--muted)" }}>Group</span>
+            </button>
+          )}
           <button className="chip flex-col !py-1 !px-2.5 gap-0" title="Copy" onClick={copySelection}>
             <span className="text-[15px] leading-tight">⧉</span>
             <span className="text-[9px] font-bold uppercase" style={{ color: "var(--muted)" }}>Copy</span>
@@ -94,6 +113,8 @@ export function Inspector() {
           ? item.text || "Book"
           : item.type === "vinyl"
             ? item.text || "Record"
+            : item.type === "polaroid"
+              ? item.text || "Polaroid"
             : item.label || "Trinket";
 
   return (
@@ -160,11 +181,11 @@ export function Inspector() {
         </label>
       )}
 
-      {item.type === "trinket" && (
+      {(item.type === "trinket" || item.type === "polaroid") && (
         <Slider
           label="Shadow"
           hint="How much it lifts off the board"
-          value={item.shadow ?? 1}
+          value={item.shadow ?? DEFAULT_SHADOW}
           min={0}
           max={2}
           step={0.05}

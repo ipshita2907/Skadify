@@ -1,6 +1,27 @@
 import * as htmlToImage from "html-to-image";
 import { jsPDF } from "jspdf";
 import { GIFEncoder, quantize, applyPalette } from "gifenc";
+import { useBoard, DEFAULT_VIEW } from "./store";
+
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+
+/**
+ * Exports capture the board as it renders, so temporarily drop the user's zoom/pan
+ * (and hide the zoom controls) while `fn` runs, then put their view back.
+ */
+export async function withExportView<T>(node: HTMLElement, fn: () => Promise<T>): Promise<T> {
+  const prev = useBoard.getState().view;
+  useBoard.getState().setView(DEFAULT_VIEW);
+  node.dataset.exporting = "";
+  await nextFrame();
+  await nextFrame();
+  try {
+    return await fn();
+  } finally {
+    delete node.dataset.exporting;
+    useBoard.getState().setView(prev);
+  }
+}
 
 function triggerDownload(dataUrl: string, filename: string) {
   const a = document.createElement("a");

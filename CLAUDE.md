@@ -21,9 +21,9 @@ internal identifiers still use the old names on purpose (see "Naming" below); do
   custom photo trinkets, and modal-edit state (`editModalId`). Most mutations push a history
   snapshot; `liveUpdate` mutates without history (for slider drags).
 - **Board items:** every object on the board is a `BoardItem` (`src/types.ts`) with an
-  `ItemType` of `trinket | shelf | note | book | vinyl`. Fields are shared/overloaded across
+  `ItemType` of `trinket | shelf | note | book | vinyl | polaroid`. Fields are shared/overloaded across
   types — e.g. `text` is the note text / book title / vinyl title; `src` is a photo-trinket or
-  cover image; `bookColor` is the book cover **and** the vinyl sleeve color; `vinylColor` is the
+  cover image; for polaroids `kind` is the format (mini/square/wide); `bookColor` is the book cover **and** the vinyl sleeve color; `vinylColor` is the
   disc. `Item.tsx` branches on `item.type` to render.
 - **Backend:** `server/index.js` is an Express app with a JSON-file store
   (`server/data/boards.json`, gitignored). Endpoints: `GET/POST /api/boards`,
@@ -59,11 +59,28 @@ internal identifiers still use the old names on purpose (see "Naming" below); do
   snap handling in `Item.tsx`, CSS in `styles.css`, a sidebar tab/panel in `Sidebar.tsx`, and
   wiring in `Editor.tsx`. Books (`BookModal`) and vinyl (`MusicModal`) are the reference
   implementations — mirror them.
+- Lego trinkets are SVG, not emoji: kinds use the `lego-` prefix (built by `lego()` in
+  `catalog.ts`) and render via `components/LegoPiece.tsx`. They're excluded from `ALL_TRINKETS`
+  (trinket of the day renders `kind` as raw text). Figures are an original "block buddy" design.
+  Lego pieces stack: on drop, `attemptLegoStack` (Item.tsx) snaps a piece's underside onto the
+  nearest brick's studs using `legoAnchors()` and sets `parentId` to it. Pieces are added with
+  0° rotation (tilted pieces don't stack). `descendantsOf()` in the store makes moves and
+  bring-to-front carry the whole stack.
 - Modals (`BookModal`, `MusicModal`) take an optional `item` prop: absent = "add" mode, present
   = "edit" mode (double-click a placed item → `openEditModal(id)` → Editor renders the modal
   with that item). Heading/CTA switch on `editing`.
-- Snapping: trinkets, books, and vinyl call `attemptSnap()` on drag end to rest on the nearest
+- Snapping: trinkets, books, vinyl, and polaroids call `attemptSnap()` on drag end to rest on the nearest
   shelf and parent to it; shelves snap to pegs.
+- Zoom/pan: `view` ({zoom, pan}) lives in the store but is **not** in history or saved boards.
+  Items render inside Pegboard's `.board-world` layer (`translate(pan) scale(zoom)`), so item
+  coordinates stay in board px; anything converting screen deltas (drag, snap, Lego stack, poof)
+  must divide by `view.zoom`. Exports/thumbnails run through `withExportView` (lib/export.ts) to
+  temporarily reset the view. The board is bounded: its extent is the frame at 100%, so
+  `MIN_ZOOM = 1` and `setView` clamps pan to the edges (`clampView`, using the size Pegboard
+  reports via `setViewport` from a ResizeObserver).
+- Grouping: items share a `groupId`. `select`/`toggleSelect`/`setSelection` expand ids to whole
+  groups (`withGroups`), so clicking/dragging a member moves the group; `pruneGroups` dissolves
+  groups that drop below 2 members. ⌘/Ctrl G groups, ⇧⌘/Ctrl G ungroups (also in the context menu).
 - Share links encode the whole board client-side with `lz-string` (`lib/share.ts`) — no server.
   Publishing to the gallery is the only thing that needs the backend.
 

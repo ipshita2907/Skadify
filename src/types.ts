@@ -1,5 +1,8 @@
-export type ItemType = "trinket" | "shelf" | "note" | "book" | "vinyl";
+export type ItemType = "trinket" | "shelf" | "note" | "book" | "vinyl" | "polaroid";
 export type BookOrientation = "cover" | "spine" | "angled";
+
+/** default shadow strength for trinkets & polaroids when `shadow` is unset */
+export const DEFAULT_SHADOW = 0.5;
 
 export interface BoardItem {
   id: string;
@@ -11,6 +14,7 @@ export interface BoardItem {
   label?: string;
   /** text content for notes, or the book title */
   text?: string;
+  /** polaroid: the caption is stored in `text`; the format (mini | square | wide) in `kind` */
   /** book / vinyl: external link (URL — a music service for vinyl) */
   link?: string;
   /** book: how it sits on the board */
@@ -27,10 +31,12 @@ export interface BoardItem {
   z: number;
   /** width for shelves (px) */
   width?: number;
-  /** shadow strength multiplier for trinkets (1 = default); undefined = 1 */
+  /** shadow strength multiplier for trinkets (1 = full); undefined = DEFAULT_SHADOW */
   shadow?: number;
   /** shelf this trinket rests on */
   parentId?: string;
+  /** items sharing a groupId select and move together */
+  groupId?: string;
 }
 
 export interface BoardState {

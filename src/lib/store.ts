@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { nanoid } from "nanoid";
 import type { BoardItem, BoardState, BookOrientation } from "../types";
-import { BOARD_COLORS } from "../data/catalog";
+import { BOARD_COLORS, isLego } from "../data/catalog";
 
 // Pegboard grid geometry — must match the .pegboard background in styles.css
 // (34px tile, pattern offset 8px, dot centered in each tile at 17px → 25px origin).
@@ -57,6 +57,8 @@ interface Store extends BoardState {
   editModalId: string | null;
   customTrinkets: CustomTrinket[];
   poofs: Poof[];
+  /** Board camera (zoom + pan). Not part of history or saved boards. */
+  view: BoardView;
   clipboard: BoardItem[];
   past: HistoryEntry[];
   future: HistoryEntry[];
@@ -95,6 +97,7 @@ interface Store extends BoardState {
     sleeveColor: string;
     vinylColor: string;
   }) => void;
+  addPolaroid: (opts: { src: string; caption?: string; format: string }) => void;
   /** update note text without spamming undo history */
   setText: (id: string, text: string) => void;
   /** remove an item from the "Made by you" palette */
@@ -103,6 +106,12 @@ interface Store extends BoardState {
   updateCustom: (id: string, src: string) => void;
   /** emit a sparkle "poof" at a board coordinate (auto-clears) */
   addPoof: (x: number, y: number) => void;
+  setView: (v: Partial<BoardView>) => void;
+  /** group the current selection (⌘/Ctrl G) */
+  groupSelection: () => void;
+  /** dissolve any groups in the current selection (⇧⌘/Ctrl G) */
+  ungroupSelection: () => void;
+  resetView: () => void;
 
   moveItem: (id: string, x: number, y: number, parentId?: string | null) => void;
   /** move by delta; if the item is a shelf, its resting trinkets move with it */
@@ -134,6 +143,49 @@ interface Store extends BoardState {
 
 const START = { x: 260, y: 200 };
 
+export type BoardView = { zoom: number; panX: number; panY: number };
+export const DEFAULT_VIEW: BoardView = { zoom: 1, panX: 0, panY: 0 };
+export const MIN_ZOOM = 1; // the board is finite: never zoom out past its edges
+export const MAX_ZOOM = 3;
+export const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+
+/** on-screen board size (frame px) — the board's extent in board px. Set by Pegboard. */
+let viewport = { w: 0, h: 0 };
+/** keep the zoomed board covering the frame so you can't pan past an edge */
+function clampView(v: BoardView): BoardView {
+  const zoom = clampZoom(v.zoom);
+  if (!viewport.w || !viewport.h) return { zoom, panX: v.panX, panY: v.panY };
+  const clamp = (p: number, size: number) => Math.min(0, Math.max(size - size * zoom, p));
+  return { zoom, panX: clamp(v.panX, viewport.w), panY: clamp(v.panY, viewport.h) };
+}
+export function setViewport(w: number, h: number) {
+  viewport = { w, h };
+  const s = useBoard.getState();
+  s.setView(s.view);
+}
+
+/** ids plus every other member of any group they belong to */
+function withGroups(items: BoardItem[], ids: string[]): string[] {
+  const groups = new Set(items.filter((i) => ids.includes(i.id) && i.groupId).map((i) => i.groupId));
+  if (!groups.size) return ids;
+  const out = [...ids];
+  for (const i of items) if (i.groupId && groups.has(i.groupId) && !out.includes(i.id)) out.push(i.id);
+  return out;
+}
+/** drop groupIds that no longer have at least two members */
+function pruneGroups(items: BoardItem[]): BoardItem[] {
+  const n = new Map<string, number>();
+  items.forEach((i) => i.groupId && n.set(i.groupId, (n.get(i.groupId) || 0) + 1));
+  return items.map((i) => (i.groupId && (n.get(i.groupId) || 0) < 2 ? { ...i, groupId: undefined } : i));
+}
+
+/** where new items appear: the START spot on screen, converted to board px for the current view */
+function startPt() {
+  const { zoom, panX, panY } = useBoard.getState().view;
+  return { x: (START.x - panX) / zoom, y: (START.y - panY) / zoom };
+}
+
+
 function snapshot(s: Store): HistoryEntry {
   return { items: s.items.map((i) => ({ ...i })), boardColor: s.boardColor, boardImage: s.boardImage ?? null };
 }
@@ -145,6 +197,22 @@ function nextZ() {
 
 type ReorderMode = "front" | "back" | "forward" | "backward";
 /** Reassign clean sequential z values with `id` moved per `mode`. */
+/** every item resting on `id`, directly or via a stack (e.g. Lego bricks on bricks), parents first */
+export function descendantsOf(items: BoardItem[], id: string): string[] {
+  const out: string[] = [];
+  const seen = new Set([id]);
+  for (let k = -1; k < out.length; k++) {
+    const pid = k < 0 ? id : out[k];
+    for (const c of items) {
+      if (c.parentId === pid && !seen.has(c.id)) {
+        seen.add(c.id);
+        out.push(c.id);
+      }
+    }
+  }
+  return out;
+}
+
 function reorderItems(items: BoardItem[], id: string, mode: ReorderMode): BoardItem[] {
   const sorted = [...items].sort((a, b) => (a.z || 0) - (b.z || 0));
   const idx = sorted.findIndex((i) => i.id === id);
@@ -178,6 +246,7 @@ export const useBoard = create<Store>((set, get) => ({
   editModalId: null,
   customTrinkets: loadCustom(),
   poofs: [],
+  view: { ...DEFAULT_VIEW },
   clipboard: [],
   past: [],
   future: [],
@@ -197,16 +266,17 @@ export const useBoard = create<Store>((set, get) => ({
   select: (selectedId) =>
     set((s) => ({
       selectedId,
-      selectedIds: selectedId ? [selectedId] : [],
+      selectedIds: selectedId ? withGroups(s.items, [selectedId]) : [],
       // selecting a different item stops any in-progress note editing
       editingId: s.editingId === selectedId ? s.editingId : null,
     })),
   toggleSelect: (id) =>
     set((s) => {
       const has = s.selectedIds.includes(id);
+      const members = withGroups(s.items, [id]);
       const selectedIds = has
-        ? s.selectedIds.filter((x) => x !== id)
-        : [...s.selectedIds, id];
+        ? s.selectedIds.filter((x) => !members.includes(x))
+        : [...s.selectedIds, ...members.filter((x) => !s.selectedIds.includes(x))];
       return {
         selectedIds,
         selectedId: has ? selectedIds[selectedIds.length - 1] ?? null : id,
@@ -214,11 +284,11 @@ export const useBoard = create<Store>((set, get) => ({
       };
     }),
   setSelection: (ids) =>
-    set({
-      selectedIds: ids,
+    set((s) => ({
+      selectedIds: withGroups(s.items, ids),
       selectedId: ids[ids.length - 1] ?? null,
       editingId: null,
-    }),
+    })),
   setEditing: (editingId) => set({ editingId }),
   openEditModal: (editModalId) => set({ editModalId }),
   closeEditModal: () => set({ editModalId: null }),
@@ -230,10 +300,11 @@ export const useBoard = create<Store>((set, get) => ({
         type: "trinket",
         kind,
         label,
-        x: at?.x ?? START.x + Math.random() * 40,
-        y: at?.y ?? START.y + Math.random() * 40,
+        x: at?.x ?? startPt().x + Math.random() * 40,
+        y: at?.y ?? startPt().y + Math.random() * 40,
         scale: 1,
-        rotation: (Math.random() - 0.5) * 8,
+        // bricks sit square so their studs line up when stacked
+        rotation: isLego(kind) ? 0 : (Math.random() - 0.5) * 8,
         z: nextZ(),
       };
       return {
@@ -253,8 +324,8 @@ export const useBoard = create<Store>((set, get) => ({
         kind: "custom",
         src,
         label,
-        x: at?.x ?? START.x,
-        y: at?.y ?? START.y,
+        x: at?.x ?? startPt().x,
+        y: at?.y ?? startPt().y,
         scale: 1,
         rotation: (Math.random() - 0.5) * 6,
         z: nextZ(),
@@ -282,8 +353,8 @@ export const useBoard = create<Store>((set, get) => ({
         type: "shelf",
         kind,
         // attachments mount on the pegs — snap the starting position to the grid
-        x: snapToPeg(at?.x ?? START.x - width / 2),
-        y: snapToPeg(at?.y ?? START.y),
+        x: snapToPeg(at?.x ?? startPt().x - width / 2),
+        y: snapToPeg(at?.y ?? startPt().y),
         scale: 1,
         rotation: 0,
         z: nextZ(),
@@ -305,8 +376,8 @@ export const useBoard = create<Store>((set, get) => ({
         type: "note",
         kind,
         text: "",
-        x: at?.x ?? START.x + Math.random() * 30,
-        y: at?.y ?? START.y + Math.random() * 30,
+        x: at?.x ?? startPt().x + Math.random() * 30,
+        y: at?.y ?? startPt().y + Math.random() * 30,
         scale: 1,
         rotation: (Math.random() - 0.5) * 5,
         z: nextZ(),
@@ -333,8 +404,8 @@ export const useBoard = create<Store>((set, get) => ({
         link: link || undefined,
         orientation,
         bookColor: color,
-        x: START.x + Math.random() * 30,
-        y: START.y + Math.random() * 30,
+        x: startPt().x + Math.random() * 30,
+        y: startPt().y + Math.random() * 30,
         scale: 1,
         rotation: (Math.random() - 0.5) * 6,
         z: nextZ(),
@@ -359,10 +430,33 @@ export const useBoard = create<Store>((set, get) => ({
         link: link || undefined,
         bookColor: sleeveColor,
         vinylColor,
-        x: START.x + Math.random() * 30,
-        y: START.y + Math.random() * 30,
+        x: startPt().x + Math.random() * 30,
+        y: startPt().y + Math.random() * 30,
         scale: 1,
         rotation: (Math.random() - 0.5) * 6,
+        z: nextZ(),
+      };
+      return {
+        past: [...s.past, snapshot(s)],
+        future: [],
+        items: [...s.items, item],
+        selectedId: item.id,
+        selectedIds: [item.id],
+      };
+    }),
+
+  addPolaroid: ({ src, caption, format }) =>
+    set((s) => {
+      const item: BoardItem = {
+        id: nanoid(8),
+        type: "polaroid",
+        kind: format,
+        text: caption || undefined,
+        src,
+        x: startPt().x + Math.random() * 30,
+        y: startPt().y + Math.random() * 30,
+        scale: 1,
+        rotation: (Math.random() - 0.5) * 8,
         z: nextZ(),
       };
       return {
@@ -427,12 +521,8 @@ export const useBoard = create<Store>((set, get) => ({
     set((s) => {
       const item = s.items.find((i) => i.id === id);
       if (!item) return {};
-      const ids = new Set<string>([id]);
-      if (item.type === "shelf") {
-        s.items.forEach((c) => {
-          if (c.parentId === id) ids.add(c.id);
-        });
-      }
+      // whatever rests on it (shelf trinkets, stacked bricks) moves along
+      const ids = new Set<string>([id, ...descendantsOf(s.items, id)]);
       return {
         items: s.items.map((i) =>
           ids.has(i.id) ? { ...i, x: i.x + dx, y: i.y + dy } : i
@@ -443,10 +533,8 @@ export const useBoard = create<Store>((set, get) => ({
   moveSelectionBy: (dx, dy) =>
     set((s) => {
       const ids = new Set(s.selectedIds);
-      // also carry along trinkets resting on any selected shelf
-      s.items.forEach((c) => {
-        if (c.parentId && ids.has(c.parentId)) ids.add(c.id);
-      });
+      // also carry along anything resting on a selected item (shelf trinkets, stacked bricks)
+      s.selectedIds.forEach((id) => descendantsOf(s.items, id).forEach((c) => ids.add(c)));
       return {
         items: s.items.map((i) =>
           ids.has(i.id) ? { ...i, x: i.x + dx, y: i.y + dy } : i
@@ -474,7 +562,12 @@ export const useBoard = create<Store>((set, get) => ({
     })),
 
   bringToFront: (id) =>
-    set((s) => ({ items: reorderItems(s.items, id, "front") })),
+    set((s) => {
+      // keep anything stacked on it above it
+      let items = reorderItems(s.items, id, "front");
+      for (const c of descendantsOf(items, id)) items = reorderItems(items, c, "front");
+      return { items };
+    }),
   sendToBack: (id) =>
     set((s) => ({ items: reorderItems(s.items, id, "back") })),
   bringForward: (id) =>
@@ -487,9 +580,11 @@ export const useBoard = create<Store>((set, get) => ({
       past: [...s.past, snapshot(s)],
       future: [],
       // remove the item; its resting trinkets stay put (orphaned)
-      items: s.items
-        .filter((i) => i.id !== id)
-        .map((i) => (i.parentId === id ? { ...i, parentId: undefined } : i)),
+      items: pruneGroups(
+        s.items
+          .filter((i) => i.id !== id)
+          .map((i) => (i.parentId === id ? { ...i, parentId: undefined } : i))
+      ),
       selectedId: s.selectedId === id ? null : s.selectedId,
       selectedIds: s.selectedIds.filter((x) => x !== id),
       editingId: s.editingId === id ? null : s.editingId,
@@ -502,9 +597,11 @@ export const useBoard = create<Store>((set, get) => ({
       return {
         past: [...s.past, snapshot(s)],
         future: [],
-        items: s.items
-          .filter((i) => !gone.has(i.id))
-          .map((i) => (i.parentId && gone.has(i.parentId) ? { ...i, parentId: undefined } : i)),
+        items: pruneGroups(
+          s.items
+            .filter((i) => !gone.has(i.id))
+            .map((i) => (i.parentId && gone.has(i.parentId) ? { ...i, parentId: undefined } : i))
+        ),
         selectedId: null,
         selectedIds: [],
         editingId: null,
@@ -522,6 +619,7 @@ export const useBoard = create<Store>((set, get) => ({
         y: src.y + 24,
         z: nextZ(),
         parentId: undefined,
+        groupId: undefined,
       };
       return {
         past: [...s.past, snapshot(s)],
@@ -541,8 +639,13 @@ export const useBoard = create<Store>((set, get) => ({
   pasteClipboard: () =>
     set((s) => {
       if (!s.clipboard.length) return {};
+      // pasted groups become new groups (not members of the originals)
+      const regroup = new Map<string, string>();
       const copies = s.clipboard.map((c) => ({
         ...c,
+        groupId: c.groupId
+          ? regroup.get(c.groupId) ?? (regroup.set(c.groupId, nanoid(8)), regroup.get(c.groupId))
+          : undefined,
         id: nanoid(8),
         x: c.x + 24,
         y: c.y + 24,
@@ -555,6 +658,29 @@ export const useBoard = create<Store>((set, get) => ({
         items: [...s.items, ...copies],
         selectedId: copies[copies.length - 1].id,
         selectedIds: copies.map((c) => c.id),
+      };
+    }),
+
+  groupSelection: () =>
+    set((s) => {
+      if (s.selectedIds.length < 2) return {};
+      const ids = new Set(s.selectedIds);
+      const gid = nanoid(8);
+      return {
+        past: [...s.past, snapshot(s)],
+        future: [],
+        items: pruneGroups(s.items.map((i) => (ids.has(i.id) ? { ...i, groupId: gid } : i))),
+      };
+    }),
+
+  ungroupSelection: () =>
+    set((s) => {
+      const ids = new Set(s.selectedIds);
+      if (!s.items.some((i) => ids.has(i.id) && i.groupId)) return {};
+      return {
+        past: [...s.past, snapshot(s)],
+        future: [],
+        items: s.items.map((i) => (ids.has(i.id) && i.groupId ? { ...i, groupId: undefined } : i)),
       };
     }),
 
@@ -574,8 +700,13 @@ export const useBoard = create<Store>((set, get) => ({
       editingId: null,
       past: [],
       future: [],
+      view: { ...DEFAULT_VIEW },
     }));
   },
+
+  setView: (v) => set((s) => ({ view: clampView({ ...s.view, ...v }) })),
+
+  resetView: () => set({ view: { ...DEFAULT_VIEW } }),
 
   clearBoard: () =>
     set((s) => ({

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { CATALOG, isAlnum } from "../data/catalog";
+import { CATALOG, isAlnum, isLego } from "../data/catalog";
 import {
   DEFAULT_LOADER_ICONS,
   LOADER_SLOTS,
@@ -17,7 +17,7 @@ export function LoaderIconsModal({ onClose }: { onClose: () => void }) {
     const seen = new Set<string>();
     const out: string[] = [];
     const add = (k: string) => {
-      if (isAlnum(k) || seen.has(k)) return;
+      if (isAlnum(k) || isLego(k) || seen.has(k)) return;
       seen.add(k);
       out.push(k);
     };

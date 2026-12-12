@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useBoard } from "../lib/store";
 import { BOARD_COLORS } from "../data/catalog";
-import { exportPNG, exportJPG, exportPDF, exportGIF, makeThumbnail } from "../lib/export";
+import { exportPNG, exportJPG, exportPDF, exportGIF, makeThumbnail, withExportView } from "../lib/export";
 import { encodeBoard, publishBoard } from "../lib/share";
 import { Logo } from "./Logo";
 
@@ -39,7 +39,7 @@ export function Toolbar({ boardRef }: { boardRef: React.RefObject<HTMLDivElement
     if (!boardRef.current) return;
     setBusy(true);
     try {
-      await fn();
+      await withExportView(boardRef.current, fn);
     } catch (e) {
       console.error(e);
       notify("Something went wrong exporting.");
@@ -71,7 +71,8 @@ export function Toolbar({ boardRef }: { boardRef: React.RefObject<HTMLDivElement
     if (!boardRef.current) return;
     setBusy(true);
     try {
-      const thumb = await makeThumbnail(boardRef.current);
+      const node = boardRef.current;
+      const thumb = await withExportView(node, () => makeThumbnail(node));
       const { id } = await publishBoard(
         {
           title: state().title,
