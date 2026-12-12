@@ -406,13 +406,12 @@ export function Item({
       toggleSelect(item.id);
       return;
     }
-    // grabbing an item that's part of a multi-selection drags the whole group
-    const group = selected && selectedIds.length > 1;
+    // grabbing an item that's part of a multi-selection (or a group) drags them all
+    const inMulti = selected && selectedIds.length > 1;
+    if (!inMulti) select(item.id); // selecting a grouped item selects its whole group
+    const group = useBoard.getState().selectedIds.length > 1;
     drag.current = { on: true, lx: e.clientX, ly: e.clientY, moved: false, group };
-    if (!group) {
-      select(item.id);
-      bringToFront(item.id);
-    }
+    if (!group) bringToFront(item.id);
     beginDrag();
     try {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);

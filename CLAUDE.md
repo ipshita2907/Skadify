@@ -75,7 +75,12 @@ internal identifiers still use the old names on purpose (see "Naming" below); do
   Items render inside Pegboard's `.board-world` layer (`translate(pan) scale(zoom)`), so item
   coordinates stay in board px; anything converting screen deltas (drag, snap, Lego stack, poof)
   must divide by `view.zoom`. Exports/thumbnails run through `withExportView` (lib/export.ts) to
-  temporarily reset the view.
+  temporarily reset the view. The board is bounded: its extent is the frame at 100%, so
+  `MIN_ZOOM = 1` and `setView` clamps pan to the edges (`clampView`, using the size Pegboard
+  reports via `setViewport` from a ResizeObserver).
+- Grouping: items share a `groupId`. `select`/`toggleSelect`/`setSelection` expand ids to whole
+  groups (`withGroups`), so clicking/dragging a member moves the group; `pruneGroups` dissolves
+  groups that drop below 2 members. ⌘/Ctrl G groups, ⇧⌘/Ctrl G ungroups (also in the context menu).
 - Share links encode the whole board client-side with `lz-string` (`lib/share.ts`) — no server.
   Publishing to the gallery is the only thing that needs the backend.
 

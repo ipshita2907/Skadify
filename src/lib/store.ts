@@ -107,6 +107,10 @@ interface Store extends BoardState {
   /** emit a sparkle "poof" at a board coordinate (auto-clears) */
   addPoof: (x: number, y: number) => void;
   setView: (v: Partial<BoardView>) => void;
+  /** group the current selection (⌘/Ctrl G) */
+  groupSelection: () => void;
+  /** dissolve any groups in the current selection (⇧⌘/Ctrl G) */
+  ungroupSelection: () => void;
   resetView: () => void;
 
   moveItem: (id: string, x: number, y: number, parentId?: string | null) => void;
@@ -141,9 +145,39 @@ const START = { x: 260, y: 200 };
 
 export type BoardView = { zoom: number; panX: number; panY: number };
 export const DEFAULT_VIEW: BoardView = { zoom: 1, panX: 0, panY: 0 };
-export const MIN_ZOOM = 0.25;
+export const MIN_ZOOM = 1; // the board is finite: never zoom out past its edges
 export const MAX_ZOOM = 3;
 export const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+
+/** on-screen board size (frame px) — the board's extent in board px. Set by Pegboard. */
+let viewport = { w: 0, h: 0 };
+/** keep the zoomed board covering the frame so you can't pan past an edge */
+function clampView(v: BoardView): BoardView {
+  const zoom = clampZoom(v.zoom);
+  if (!viewport.w || !viewport.h) return { zoom, panX: v.panX, panY: v.panY };
+  const clamp = (p: number, size: number) => Math.min(0, Math.max(size - size * zoom, p));
+  return { zoom, panX: clamp(v.panX, viewport.w), panY: clamp(v.panY, viewport.h) };
+}
+export function setViewport(w: number, h: number) {
+  viewport = { w, h };
+  const s = useBoard.getState();
+  s.setView(s.view);
+}
+
+/** ids plus every other member of any group they belong to */
+function withGroups(items: BoardItem[], ids: string[]): string[] {
+  const groups = new Set(items.filter((i) => ids.includes(i.id) && i.groupId).map((i) => i.groupId));
+  if (!groups.size) return ids;
+  const out = [...ids];
+  for (const i of items) if (i.groupId && groups.has(i.groupId) && !out.includes(i.id)) out.push(i.id);
+  return out;
+}
+/** drop groupIds that no longer have at least two members */
+function pruneGroups(items: BoardItem[]): BoardItem[] {
+  const n = new Map<string, number>();
+  items.forEach((i) => i.groupId && n.set(i.groupId, (n.get(i.groupId) || 0) + 1));
+  return items.map((i) => (i.groupId && (n.get(i.groupId) || 0) < 2 ? { ...i, groupId: undefined } : i));
+}
 
 /** where new items appear: the START spot on screen, converted to board px for the current view */
 function startPt() {
@@ -232,16 +266,17 @@ export const useBoard = create<Store>((set, get) => ({
   select: (selectedId) =>
     set((s) => ({
       selectedId,
-      selectedIds: selectedId ? [selectedId] : [],
+      selectedIds: selectedId ? withGroups(s.items, [selectedId]) : [],
       // selecting a different item stops any in-progress note editing
       editingId: s.editingId === selectedId ? s.editingId : null,
     })),
   toggleSelect: (id) =>
     set((s) => {
       const has = s.selectedIds.includes(id);
+      const members = withGroups(s.items, [id]);
       const selectedIds = has
-        ? s.selectedIds.filter((x) => x !== id)
-        : [...s.selectedIds, id];
+        ? s.selectedIds.filter((x) => !members.includes(x))
+        : [...s.selectedIds, ...members.filter((x) => !s.selectedIds.includes(x))];
       return {
         selectedIds,
         selectedId: has ? selectedIds[selectedIds.length - 1] ?? null : id,
@@ -249,11 +284,11 @@ export const useBoard = create<Store>((set, get) => ({
       };
     }),
   setSelection: (ids) =>
-    set({
-      selectedIds: ids,
+    set((s) => ({
+      selectedIds: withGroups(s.items, ids),
       selectedId: ids[ids.length - 1] ?? null,
       editingId: null,
-    }),
+    })),
   setEditing: (editingId) => set({ editingId }),
   openEditModal: (editModalId) => set({ editModalId }),
   closeEditModal: () => set({ editModalId: null }),
@@ -545,9 +580,11 @@ export const useBoard = create<Store>((set, get) => ({
       past: [...s.past, snapshot(s)],
       future: [],
       // remove the item; its resting trinkets stay put (orphaned)
-      items: s.items
-        .filter((i) => i.id !== id)
-        .map((i) => (i.parentId === id ? { ...i, parentId: undefined } : i)),
+      items: pruneGroups(
+        s.items
+          .filter((i) => i.id !== id)
+          .map((i) => (i.parentId === id ? { ...i, parentId: undefined } : i))
+      ),
       selectedId: s.selectedId === id ? null : s.selectedId,
       selectedIds: s.selectedIds.filter((x) => x !== id),
       editingId: s.editingId === id ? null : s.editingId,
@@ -560,9 +597,11 @@ export const useBoard = create<Store>((set, get) => ({
       return {
         past: [...s.past, snapshot(s)],
         future: [],
-        items: s.items
-          .filter((i) => !gone.has(i.id))
-          .map((i) => (i.parentId && gone.has(i.parentId) ? { ...i, parentId: undefined } : i)),
+        items: pruneGroups(
+          s.items
+            .filter((i) => !gone.has(i.id))
+            .map((i) => (i.parentId && gone.has(i.parentId) ? { ...i, parentId: undefined } : i))
+        ),
         selectedId: null,
         selectedIds: [],
         editingId: null,
@@ -580,6 +619,7 @@ export const useBoard = create<Store>((set, get) => ({
         y: src.y + 24,
         z: nextZ(),
         parentId: undefined,
+        groupId: undefined,
       };
       return {
         past: [...s.past, snapshot(s)],
@@ -599,8 +639,13 @@ export const useBoard = create<Store>((set, get) => ({
   pasteClipboard: () =>
     set((s) => {
       if (!s.clipboard.length) return {};
+      // pasted groups become new groups (not members of the originals)
+      const regroup = new Map<string, string>();
       const copies = s.clipboard.map((c) => ({
         ...c,
+        groupId: c.groupId
+          ? regroup.get(c.groupId) ?? (regroup.set(c.groupId, nanoid(8)), regroup.get(c.groupId))
+          : undefined,
         id: nanoid(8),
         x: c.x + 24,
         y: c.y + 24,
@@ -613,6 +658,29 @@ export const useBoard = create<Store>((set, get) => ({
         items: [...s.items, ...copies],
         selectedId: copies[copies.length - 1].id,
         selectedIds: copies.map((c) => c.id),
+      };
+    }),
+
+  groupSelection: () =>
+    set((s) => {
+      if (s.selectedIds.length < 2) return {};
+      const ids = new Set(s.selectedIds);
+      const gid = nanoid(8);
+      return {
+        past: [...s.past, snapshot(s)],
+        future: [],
+        items: pruneGroups(s.items.map((i) => (ids.has(i.id) ? { ...i, groupId: gid } : i))),
+      };
+    }),
+
+  ungroupSelection: () =>
+    set((s) => {
+      const ids = new Set(s.selectedIds);
+      if (!s.items.some((i) => ids.has(i.id) && i.groupId)) return {};
+      return {
+        past: [...s.past, snapshot(s)],
+        future: [],
+        items: s.items.map((i) => (ids.has(i.id) && i.groupId ? { ...i, groupId: undefined } : i)),
       };
     }),
 
@@ -636,11 +704,7 @@ export const useBoard = create<Store>((set, get) => ({
     }));
   },
 
-  setView: (v) =>
-    set((s) => {
-      const zoom = clampZoom(v.zoom ?? s.view.zoom);
-      return { view: { zoom, panX: v.panX ?? s.view.panX, panY: v.panY ?? s.view.panY } };
-    }),
+  setView: (v) => set((s) => ({ view: clampView({ ...s.view, ...v }) })),
 
   resetView: () => set({ view: { ...DEFAULT_VIEW } }),
 

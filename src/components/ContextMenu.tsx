@@ -30,6 +30,13 @@ export function ContextMenu({
   const clipboard = useBoard((s) => s.clipboard);
   const undo = useBoard((s) => s.undo);
   const canUndo = useBoard((s) => s.past.length > 0);
+  const groupSelection = useBoard((s) => s.groupSelection);
+  const ungroupSelection = useBoard((s) => s.ungroupSelection);
+  const canGroup = useBoard((s) => {
+    const sel = s.items.filter((i) => s.selectedIds.includes(i.id));
+    return sel.length > 1 && !(sel[0].groupId && sel.every((i) => i.groupId === sel[0].groupId));
+  });
+  const canUngroup = useBoard((s) => s.items.some((i) => i.groupId && s.selectedIds.includes(i.id)));
 
   const menuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
@@ -61,6 +68,9 @@ export function ContextMenu({
     { label: "Duplicate", run: act(() => duplicateItem(itemId)) },
     { label: "Copy", hint: `${MOD}C`, run: act(copySelection) },
     { label: "Paste", hint: `${MOD}V`, run: act(pasteClipboard), disabled: !clipboard.length },
+    "divider",
+    { label: "Group", hint: `${MOD}G`, run: act(groupSelection), disabled: !canGroup },
+    { label: "Ungroup", hint: `⇧${MOD}G`, run: act(ungroupSelection), disabled: !canUngroup },
     "divider",
     { label: "Bring to front", run: act(() => bringToFront(itemId)) },
     { label: "Bring forward", run: act(() => bringForward(itemId)) },

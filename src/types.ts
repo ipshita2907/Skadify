@@ -35,6 +35,8 @@ export interface BoardItem {
   shadow?: number;
   /** shelf this trinket rests on */
   parentId?: string;
+  /** items sharing a groupId select and move together */
+  groupId?: string;
 }
 
 export interface BoardState {

@@ -1,5 +1,5 @@
-import { forwardRef, useEffect, useRef, useState } from "react";
-import { useBoard, clampZoom, MIN_ZOOM, MAX_ZOOM } from "../lib/store";
+import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useBoard, clampZoom, setViewport, MIN_ZOOM, MAX_ZOOM } from "../lib/store";
 import { BOARD_COLORS } from "../data/catalog";
 import { Item } from "./Item";
 import { ContextMenu } from "./ContextMenu";
@@ -106,6 +106,43 @@ export const Pegboard = forwardRef<
     return () => b.removeEventListener("wheel", onWheel);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [interactive]);
+
+  // the board's extent = the frame; the store clamps pan/zoom to it
+  useEffect(() => {
+    const b = boardRef.current;
+    if (!b || !interactive) return;
+    const sync = () => setViewport(b.clientWidth, b.clientHeight);
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(b);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [interactive]);
+
+  // dashed outline around each selected group (frame px, measured from the DOM)
+  const selectedIds = useBoard((s) => s.selectedIds);
+  const [groupBoxes, setGroupBoxes] = useState<{ id: string; l: number; t: number; w: number; h: number }[]>([]);
+  useLayoutEffect(() => {
+    const b = boardRef.current;
+    if (!b || !interactive) return setGroupBoxes([]);
+    const sel = new Set(selectedIds);
+    const gids = new Set(items.filter((i) => i.groupId && sel.has(i.id)).map((i) => i.groupId!));
+    const br = b.getBoundingClientRect();
+    const boxes = [...gids].map((gid) => {
+      let l = Infinity, t = Infinity, r = -Infinity, btm = -Infinity;
+      items.forEach((i) => {
+        if (i.groupId !== gid) return;
+        const el = b.querySelector<HTMLElement>(`[data-item="${i.id}"]`);
+        if (!el) return;
+        const rc = el.getBoundingClientRect();
+        l = Math.min(l, rc.left); t = Math.min(t, rc.top);
+        r = Math.max(r, rc.right); btm = Math.max(btm, rc.bottom);
+      });
+      const pad = 6;
+      return { id: gid, l: l - br.left - pad, t: t - br.top - pad, w: r - l + pad * 2, h: btm - t + pad * 2 };
+    });
+    setGroupBoxes(boxes.filter((x) => Number.isFinite(x.w)));
+  }, [items, selectedIds, view, interactive, boardRef]);
 
   // hold Space to pan with the mouse
   const [spaceHeld, setSpaceHeld] = useState(false);
@@ -355,6 +392,10 @@ export const Pegboard = forwardRef<
         <Poof key={p.id} x={p.x} y={p.y} />
       ))}
       </div>
+
+      {groupBoxes.map((g) => (
+        <div key={g.id} className="group-outline" style={{ left: g.l, top: g.t, width: g.w, height: g.h }} />
+      ))}
 
       {ctxMenu && (
         <ContextMenu

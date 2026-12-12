@@ -1320,3 +1320,13 @@ textarea:focus-visible,
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* dashed frame around a selected group */
+.group-outline {
+  position: absolute;
+  z-index: 7;
+  pointer-events: none;
+  border: 1.5px dashed var(--accent, #5b7cfa);
+  border-radius: 12px;
+}
+[data-exporting] .group-outline { display: none; }

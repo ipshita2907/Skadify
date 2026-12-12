@@ -39,7 +39,7 @@ export default function Editor() {
   }, []);
 
   // keyboard shortcuts: Delete/Backspace removes, Cmd/Ctrl+C / +V copy & paste, Cmd/Ctrl+Z undo,
-  // Cmd/Ctrl + / − / 0 zoom in / out / reset
+  // Cmd/Ctrl + / − / 0 zoom in / out / reset, Cmd/Ctrl+G group, Shift+Cmd/Ctrl+G ungroup
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -71,6 +71,11 @@ export default function Editor() {
           panX: cx - ((cx - panX) / zoom) * next,
           panY: cy - ((cy - panY) / zoom) * next,
         });
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "g") {
+        // ⌘/Ctrl G groups the selection, ⇧⌘/Ctrl G ungroups it
+        e.preventDefault();
+        if (e.shiftKey) s.ungroupSelection();
+        else s.groupSelection();
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
         // select all items
         e.preventDefault();
